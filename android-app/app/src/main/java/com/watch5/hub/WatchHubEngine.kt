@@ -457,8 +457,8 @@ object WatchHubEngine {
         notifyChanged()
         scope.launch {
             try {
-                val modelId = geminiModel.ifBlank { "gemini-helium" }
-                val url = "https://generativelanguage.googleapis.com/v1beta/models/${URLEncoder.encode(modelId, "UTF-8")}:generateContent?key=${URLEncoder.encode(key, "UTF-8")}"
+                val primary = geminiModel.ifBlank { "gemini-helium" }
+                val candidates = linkedSetOf(primary, "gemini-2.5-flash", "gemini-2.0-flash")
                 val payload = JSONObject().put(
                     "contents",
                     JSONArray().put(
@@ -473,21 +473,52 @@ object WatchHubEngine {
                         )
                     )
                 )
-                val res = httpPostJson(url, payload)
-                val rawAns = res?.optJSONArray("candidates")
-                    ?.optJSONObject(0)
-                    ?.optJSONObject("content")
-                    ?.optJSONArray("parts")
-                    ?.optJSONObject(0)
-                    ?.optString("text")
-                    ?: res?.optJSONObject("error")?.optString("message")
-                    ?: "Không có phản hồi từ AI"
-                val answer = rawAns.replace(Regex("[*#`_]"), "").trim()
-                lastAiAnswer = answer
-                feedPages = paginateText(answer, "AI").toMutableList()
+
+                var usedModel = primary
+                var answer: String? = null
+                var lastErr = "Hết thời gian chờ hoặc mất mạng"
+
+                for (m in candidates) {
+                    val url = "https://generativelanguage.googleapis.com/v1beta/models/${URLEncoder.encode(m, "UTF-8")}:generateContent?key=${URLEncoder.encode(key, "UTF-8")}"
+                    val res = httpPostJson(url, payload, readTimeoutMs = 25_000)
+                    val txt = res?.optJSONArray("candidates")
+                        ?.optJSONObject(0)
+                        ?.optJSONObject("content")
+                        ?.optJSONArray("parts")
+                        ?.optJSONObject(0)
+                        ?.optString("text")
+                    if (!txt.isNullOrBlank()) {
+                        usedModel = m
+                        answer = txt.replace(Regex("[*#`_]"), "").trim()
+                        break
+                    }
+                    val apiErr = res?.optJSONObject("error")?.optString("message")
+                    if (!apiErr.isNullOrBlank()) {
+                        lastErr = "[$m] $apiErr"
+                        addLog("Gemini $lastErr")
+                        // Retry next fallback if model not found OR overloaded/high demand (404/429/503)
+                        val code = res.optJSONObject("error")?.optInt("code", 0) ?: 0
+                        if (code !in listOf(404, 429, 503) &&
+                            !apiErr.contains("not found", true) &&
+                            !apiErr.contains("supported", true) &&
+                            !apiErr.contains("high demand", true) &&
+                            !apiErr.contains("overloaded", true)
+                        ) {
+                            break
+                        }
+                    } else {
+                        lastErr = "[$m] Không nhận được phản hồi (timeout/mạng)"
+                        break
+                    }
+                }
+
+                val finalText = answer ?: "Lỗi AI: $lastErr"
+                lastAiAnswer = finalText
+                feedSource = "AI ($usedModel)"
+                feedPages = paginateText(finalText, "AI").toMutableList()
                 feedPageIdx = 0
-                addLog("AI ($modelId) -> da day thong bao ntfy!")
-                pushWatchAlert("AI: $titleTag", answer, priority = "high", tags = "sparkles")
+                addLog("AI ($usedModel) -> ${if (answer != null) "OK" else "FAIL"} -> ntfy")
+                pushWatchAlert("AI: $titleTag", finalText, priority = "high", tags = if (answer != null) "sparkles" else "warning")
             } catch (e: Exception) {
                 val err = e.message ?: "Kiểm tra mạng 4G"
                 feedPages = mutableListOf(FeedPage("Loi Gemini 4G", err.take(46)))
@@ -1981,12 +2012,12 @@ object WatchHubEngine {
         }
     }
 
-    private fun httpPostJson(urlStr: String, body: JSONObject): JSONObject? {
+    private fun httpPostJson(urlStr: String, body: JSONObject, readTimeoutMs: Int = 10_000): JSONObject? {
         return try {
             val conn = URL(urlStr).openConnection() as HttpURLConnection
             conn.requestMethod = "POST"
-            conn.connectTimeout = 4000
-            conn.readTimeout = 6000
+            conn.connectTimeout = 8_000
+            conn.readTimeout = readTimeoutMs
             conn.doOutput = true
             conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
             OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(body.toString()) }
@@ -1994,7 +2025,8 @@ object WatchHubEngine {
                 ?.bufferedReader()?.use { it.readText() } ?: ""
             conn.disconnect()
             if (text.isNotBlank()) JSONObject(text) else null
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            addLog("HTTP POST err: ${e.message}")
             null
         }
     }

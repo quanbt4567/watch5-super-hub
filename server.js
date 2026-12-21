@@ -561,34 +561,43 @@ async function fetchLiveFeed(type, city = 'Ho Chi Minh') {
 
 async function askGeminiForWatch(prompt, apiKey, modelName, notifyNtfy = true) {
   const key = apiKey || process.env.GEMINI_API_KEY || '';
-  const model = (modelName || process.env.GEMINI_MODEL || 'gemini-helium').trim();
+  const primary = (modelName || process.env.GEMINI_MODEL || 'gemini-helium').trim();
   if (!key) return { ok: false, pages: [{ title: 'Chua co GEMINI_API_KEY', artist: 'Nhap key o tab AI hoac dung Feed' }] };
+  const candidates = [...new Set([primary, 'gemini-2.5-flash', 'gemini-2.0-flash'])];
+  let lastErr = 'Không nhận được phản hồi';
   try {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
-    const resp = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      signal: AbortSignal.timeout(18000),
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: `Trả lời ngắn gọn, rõ ràng bằng tiếng Việt (khoảng 50-90 từ, không markdown thừa) để đọc trực tiếp trên thông báo đồng hồ thông minh. Câu hỏi: ${prompt}` }] }],
-      }),
-    });
-    const data = await resp.json();
-    if (!resp.ok) return { ok: false, pages: [{ title: 'Loi Gemini API', artist: (data?.error?.message || `HTTP ${resp.status}`).slice(0, 48) }] };
-    const answer = (data?.candidates?.[0]?.content?.parts?.[0]?.text || 'Không có phản hồi').replace(/[*#`_]/g, '').trim();
-    let ntfy = null;
-    if (notifyNtfy) {
-      const pushed = await sendWatchNotification({
-        title: `AI: ${String(prompt).slice(0, 46)}`,
-        message: answer.slice(0, 460),
-        priority: 'high',
-        tags: 'sparkles',
+    for (const model of candidates) {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(25000),
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: `Trả lời ngắn gọn, rõ ràng bằng tiếng Việt có dấu (khoảng 50-90 từ, không markdown thừa) để đọc trực tiếp trên thông báo đồng hồ thông minh. Câu hỏi: ${prompt}` }] }],
+        }),
       });
-      ntfy = pushed.ntfy;
+      const data = await resp.json();
+      if (!resp.ok) {
+        lastErr = `[${model}] ${data?.error?.message || `HTTP ${resp.status}`}`;
+        if ([404, 429, 503].includes(resp.status) || /not found|supported|high demand|overloaded/i.test(lastErr)) continue;
+        return { ok: false, error: lastErr, pages: [{ title: 'Loi Gemini API', artist: lastErr.slice(0, 48) }] };
+      }
+      const answer = (data?.candidates?.[0]?.content?.parts?.[0]?.text || 'Không có phản hồi').replace(/[*#`_]/g, '').trim();
+      let ntfy = null;
+      if (notifyNtfy) {
+        const pushed = await sendWatchNotification({
+          title: `AI: ${String(prompt).slice(0, 46)}`,
+          message: answer.slice(0, 460),
+          priority: 'high',
+          tags: 'sparkles',
+        });
+        ntfy = pushed.ntfy;
+      }
+      return { ok: true, model, raw: answer, ntfy, pages: paginateForWatch(answer, 'Gemini') };
     }
-    return { ok: true, model, raw: answer, ntfy, pages: paginateForWatch(answer, 'Gemini') };
+    return { ok: false, error: lastErr, pages: [{ title: 'Loi Gemini API', artist: lastErr.slice(0, 48) }] };
   } catch (err) {
-    return { ok: false, pages: [{ title: 'Loi ket noi Gemini', artist: err.message.slice(0, 48) }] };
+    return { ok: false, error: err.message, pages: [{ title: 'Loi ket noi Gemini', artist: err.message.slice(0, 48) }] };
   }
 }
 
