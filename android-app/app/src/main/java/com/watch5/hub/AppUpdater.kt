@@ -143,8 +143,10 @@ object AppUpdater {
                             apkSize = sz
                         } else if (name.endsWith(".bin", ignoreCase = true) && dlUrl.isNotBlank()) {
                             val pretty = when {
-                                name.contains("CyberDragon", true) ->
-                                    "CyberDragon V2 (An toàn v0)" to "Rồng tiến hóa 5 cấp • Thứ/Ngày VN • [BT] • °C • 3 nút WTH/STEP/HR"
+                                name.contains("ProMax", true) || name.contains("_v2", true) ->
+                                    "CyberDragon V2 (Bản Đầy Đủ)" to "Rồng tiến hóa 5 cấp • Thứ/Ngày VN • [BT] • °C • STEP/HR"
+                                name.contains("CyberDragonHub", true) ->
+                                    "CyberDragon V1 (Bản Gốc)" to "Rồng tiến hóa 5 cấp • Bố cục v1 gọn nhẹ, đã kiểm chứng ổn định"
                                 else ->
                                     name.removeSuffix(".bin") to "Mặt đồng hồ tùy biến Gen2 cho Redmi Watch 5 Active (320×385)"
                             }
@@ -396,9 +398,53 @@ object AppUpdater {
         }
     }
 
-    fun openWatchfaceFile(context: Context, binFile: File): Boolean {
+    fun openWatchfaceFile(context: Context, binFile: File): String {
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", binFile)
+        val notifyPkgs = listOf("com.mc.xiaomi1", "com.mc.miband1")
+
+        // 1. Try opening directly in Notify for Xiaomi via ACTION_VIEW or ACTION_SEND
+        for (pkg in notifyPkgs) {
+            val installed = try {
+                context.packageManager.getPackageInfo(pkg, 0)
+                true
+            } catch (_: Exception) { false }
+            if (!installed) continue
+
+            val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                setPackage(pkg)
+                setDataAndType(uri, "application/octet-stream")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (viewIntent.resolveActivity(context.packageManager) != null) {
+                context.startActivity(viewIntent)
+                return "Đang mở thẳng trong Notify for Xiaomi..."
+            }
+
+            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                setPackage(pkg)
+                type = "application/octet-stream"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (sendIntent.resolveActivity(context.packageManager) != null) {
+                context.startActivity(sendIntent)
+                return "Đang chuyển thẳng file sang Notify for Xiaomi..."
+            }
+
+            // Notify is installed but doesn't register a direct file intent -> open Notify directly (file already saved to Downloads/Watch5Faces!)
+            val launch = context.packageManager.getLaunchIntentForPackage(pkg)?.apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (launch != null) {
+                context.startActivity(launch)
+                return "Đã lưu vào Downloads/Watch5Faces & mở Notify for Xiaomi!"
+            }
+        }
+
+        // 2. Fallback: generic chooser (Gadgetbridge, Files, etc.)
         return try {
-            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", binFile)
             val viewIntent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(uri, "application/octet-stream")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -408,10 +454,10 @@ object AppUpdater {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(chooser)
-            true
+            "Đang mở trình chọn ứng dụng nạp mặt đồng hồ..."
         } catch (e: Exception) {
             WatchHubEngine.addLog("Loi mo file .bin: ${e.message}")
-            false
+            "Lỗi mở file .bin: ${e.message}"
         }
     }
 }

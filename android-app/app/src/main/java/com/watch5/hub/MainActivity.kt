@@ -1051,13 +1051,14 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
                 })
-                row.addView(makeBtn("Nạp ngay", false) {
+                row.addView(makeBtn("Nạp qua Notify", false) {
                     Toast.makeText(context, "Đang tải ${face.fileName}...", Toast.LENGTH_SHORT).show()
-                    AppUpdater.downloadWatchfaceBin(context, face, saveToDownloads = false) { _, file, err ->
+                    AppUpdater.downloadWatchfaceBin(context, face, saveToDownloads = true) { _, file, err ->
                         if (err != null || file == null) {
                             Toast.makeText(context, "Lỗi tải: ${err ?: "Thất bại"}", Toast.LENGTH_LONG).show()
                         } else {
-                            AppUpdater.openWatchfaceFile(context, file)
+                            val msg = AppUpdater.openWatchfaceFile(context, file)
+                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                         }
                     }
                 })
