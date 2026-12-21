@@ -206,8 +206,9 @@ def build_background():
     # Top Pro Max Clock + Date + Status Box (18, 12, 284, 118)
     bg.rect(18, 12, 284, 118, (11, 17, 27, 255))
     bg.border_rect(18, 12, 284, 118, (16, 185, 129, 255), thickness=2)
-    draw_text(bg, "BAT", 26, 20, 2, (134, 239, 172, 255))
-    draw_text(bg, "BPM", 204, 20, 2, (252, 165, 165, 255))
+    draw_text(bg, "BAT", 24, 20, 2, (134, 239, 172, 255))
+    draw_text(bg, "CAL", 118, 20, 2, (251, 191, 36, 255))
+    draw_text(bg, "BPM", 214, 20, 2, (252, 165, 165, 255))
     # Date separator & Temp degree + C label on sub-row y=106
     draw_text(bg, "/", 142, 106, 2, (148, 163, 184, 255))
     bg.border_rect(266, 105, 5, 5, (56, 189, 248, 255), thickness=1)
@@ -314,9 +315,9 @@ def main():
 
     # 9. Picker Preview + 5-Stage Web Preview Strip
     prev = build_background()
-    draw_text(prev, "85", 70, 20, 2, (248, 250, 252, 255))
-    prev.blit(bt_on, 140, 18)
-    draw_text(prev, "72", 250, 20, 2, (248, 250, 252, 255))
+    draw_text(prev, "85", 66, 20, 2, (248, 250, 252, 255))
+    draw_text(prev, "320", 160, 20, 2, (248, 250, 252, 255))
+    draw_text(prev, "72", 256, 20, 2, (248, 250, 252, 255))
     draw_text(prev, "16:45", 42, 44, 7, (248, 250, 252, 255))
     draw_text(prev, "T2", 60, 106, 2, (134, 239, 172, 255))
     draw_text(prev, "21", 112, 106, 2, (248, 250, 252, 255))
@@ -332,9 +333,9 @@ def main():
     for i, (_, label, sp) in enumerate(rendered_pets):
         ox = 12 + i * (320 + 12)
         frame = build_background()
-        draw_text(frame, "85", 70, 20, 2, (248, 250, 252, 255))
-        frame.blit(bt_on, 140, 18)
-        draw_text(frame, "72", 250, 20, 2, (248, 250, 252, 255))
+        draw_text(frame, "85", 66, 20, 2, (248, 250, 252, 255))
+        draw_text(frame, "320", 160, 20, 2, (248, 250, 252, 255))
+        draw_text(frame, "72", 256, 20, 2, (248, 250, 252, 255))
         draw_text(frame, sample_times[i], 42, 44, 7, (248, 250, 252, 255))
         draw_text(frame, "T2", 60, 106, 2, (134, 239, 172, 255))
         draw_text(frame, "21", 112, 106, 2, (248, 250, 252, 255))
@@ -358,10 +359,10 @@ def main():
     <Screen Title="CyberDragonV2" Bitmap="preview.png">
         <Widget Shape="30" Name="Background" X="0" Y="0" Width="320" Height="385" Alpha="255" Visible_Src="0" Bitmap="bg_320x385.png" />
 
-        <!-- Top Status: Battery % (841), BT Status (2041), Heart Rate (822) -->
-        <Widget Shape="32" Name="BatteryNum" X="70" Y="18" Width="42" Height="18" Alpha="255" Digits="3" Alignment="0" Spacing="0" Blanking="1" Visible_Src="0" Value_Src="841" BitmapList="{sdigits_list}" />
-        <Widget Shape="31" Name="BtStatus" X="140" Y="18" Width="40" Height="18" Alpha="255" Visible_Src="0" Index_Src="2041" DefaultIndex="0" BitmapList="(0):bt_0.png|(1):bt_1.png" />
-        <Widget Shape="32" Name="HeartRateNum" X="248" Y="18" Width="42" Height="18" Alpha="255" Digits="3" Alignment="0" Spacing="0" Blanking="1" Visible_Src="0" Value_Src="822" BitmapList="{sdigits_list}" />
+        <!-- Top Status: Battery % (841), Active Calories (823), Heart Rate (822) -->
+        <Widget Shape="32" Name="BatteryNum" X="66" Y="18" Width="42" Height="18" Alpha="255" Digits="3" Alignment="0" Spacing="0" Blanking="1" Visible_Src="0" Value_Src="841" BitmapList="{sdigits_list}" />
+        <Widget Shape="32" Name="CaloriesNum" X="160" Y="18" Width="48" Height="18" Alpha="255" Digits="4" Alignment="0" Spacing="0" Blanking="1" Visible_Src="0" Value_Src="823" BitmapList="{sdigits_list}" />
+        <Widget Shape="32" Name="HeartRateNum" X="256" Y="18" Width="42" Height="18" Alpha="255" Digits="3" Alignment="0" Spacing="0" Blanking="1" Visible_Src="0" Value_Src="822" BitmapList="{sdigits_list}" />
 
         <!-- Big 24h Clock HH:MM -->
         <Widget Shape="31" Name="HourHigh" X="42" Y="44" Width="40" Height="56" Alpha="255" Visible_Src="0" Index_Src="1000911" DefaultIndex="0" BitmapList="{digits_0_2}" />
@@ -407,7 +408,7 @@ def main():
             # Safe unique 9-digit Xiaomi ID at 0x28 so updated V2 installs cleanly without manual delete
             raw = bytearray(open(out_bin, "rb").read())
             if raw[0x28:0x28 + 9] == b"167210065":
-                raw[0x28:0x28 + 9] = b"167210100"
+                raw[0x28:0x28 + 9] = b"167210101"
                 with open(out_bin, "wb") as f:
                     f.write(raw)
             print(f"PROMAX_BIN_READY (SAFE V0 + UNIQUE ID): {out_bin} ({os.path.getsize(out_bin)} bytes), ID={raw[0x28:0x28+9].decode('ascii')}")
