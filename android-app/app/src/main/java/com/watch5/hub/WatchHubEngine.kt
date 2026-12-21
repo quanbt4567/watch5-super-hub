@@ -2294,7 +2294,7 @@ object WatchHubEngine {
         } catch (_: Exception) {}
     }
 
-    private fun saveTimetable() {
+    fun saveTimetable() {
         val arr = JSONArray()
         timetable.forEach { e ->
             arr.put(JSONObject().apply {
@@ -2410,6 +2410,56 @@ object WatchHubEngine {
             notifyChanged()
         }
         return added
+    }
+
+    fun analyzeTimetableImage(imageBase64: String, onResult: (List<TimetableEntry>?, String?) -> Unit) {
+        val key = geminiApiKey
+        if (key.isBlank()) {
+            onResult(null, "Chưa nhập Gemini API Key — vào Cài đặt để nhập.")
+            return
+        }
+        scope.launch {
+            try {
+                val prompt = """Phân tích ảnh thời khóa biểu này và trả về JSON array.
+Mỗi phần tử có dạng: {"dow": 2-8, "h": 0-23, "m": 0-59, "subject": "tên môn", "room": "phòng"}
+dow: 2=Thứ2, 3=Thứ3, 4=Thứ4, 5=Thứ5, 6=Thứ6, 7=Thứ7, 8=CN
+Chỉ trả về JSON array, không giải thích, không markdown.
+Nếu không đọc được ảnh, trả về []."""
+                val payload = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(
+                    JSONObject().put("inlineData", JSONObject().put("mimeType", "image/jpeg").put("data", imageBase64))
+                        .put("text", prompt)
+                ))))
+                val url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${URLEncoder.encode(key, "UTF-8")}"
+                val res = httpPostJson(url, payload, readTimeoutMs = 30_000)
+                val txt = res?.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")?.optJSONObject(0)?.optString("text")
+                if (txt.isNullOrBlank()) {
+                    onResult(null, "AI không phản hồi — thử lại.")
+                    return@launch
+                }
+                val jsonStr = txt.replace(Regex("```json|```"), "").trim()
+                val arr = JSONArray(jsonStr)
+                val entries = mutableListOf<TimetableEntry>()
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    entries.add(TimetableEntry(
+                        id = "ai_${System.currentTimeMillis()}_$i",
+                        dayOfWeek = o.optInt("dow", 2).coerceIn(2, 8),
+                        hour = o.optInt("h", 7).coerceIn(0, 23),
+                        minute = o.optInt("m", 0).coerceIn(0, 59),
+                        subject = o.optString("subject", "").take(48),
+                        room = o.optString("room", "").take(28),
+                        leadMinutes = 10
+                    ))
+                }
+                if (entries.isEmpty()) {
+                    onResult(null, "Không đọc được môn học nào từ ảnh — thử ảnh rõ hơn.")
+                } else {
+                    onResult(entries, null)
+                }
+            } catch (e: Exception) {
+                onResult(null, "Lỗi phân tích: ${e.message}")
+            }
+        }
     }
 
     private fun checkTimetableDue() {

@@ -40,6 +40,11 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".OnboardingActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Watch5Hub" />
+
         <service
             android:name=".Watch5BridgeService"
             android:exported="true"

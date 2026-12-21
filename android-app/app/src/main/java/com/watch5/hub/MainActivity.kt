@@ -1,6 +1,7 @@
 package com.watch5.hub
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
@@ -131,6 +132,59 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
+    private val timetablePhotoLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        Toast.makeText(this, "Đang gửi ảnh cho AI phân tích...", Toast.LENGTH_SHORT).show()
+        Thread {
+            try {
+                val bitmap = contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it) }
+                if (bitmap == null) {
+                    runOnUiThread { Toast.makeText(this, "Không mở được ảnh!", Toast.LENGTH_SHORT).show() }
+                    return@Thread
+                }
+                val scaled = if (bitmap.width > 1024 || bitmap.height > 1024) {
+                    val ratio = minOf(1024f / bitmap.width, 1024f / bitmap.height)
+                    android.graphics.Bitmap.createScaledBitmap(bitmap, (bitmap.width * ratio).toInt(), (bitmap.height * ratio).toInt(), true)
+                } else bitmap
+                val baos = java.io.ByteArrayOutputStream()
+                scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, baos)
+                val base64 = android.util.Base64.encodeToString(baos.toByteArray(), android.util.Base64.NO_WRAP)
+                runOnUiThread {
+                    WatchHubEngine.analyzeTimetableImage(base64) { entries, error ->
+                        if (error != null) {
+                            Toast.makeText(this, error, Toast.LENGTH_LONG).show()
+                        } else if (entries != null) {
+                            showTimetablePreviewDialog(entries)
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                runOnUiThread { Toast.makeText(this, "Lỗi đọc ảnh: ${e.message}", Toast.LENGTH_LONG).show() }
+            }
+        }.start()
+    }
+
+    private fun showTimetablePreviewDialog(entries: List<TimetableEntry>) {
+        val days = arrayOf("CN", "T2", "T3", "T4", "T5", "T6", "T7")
+        val lines = entries.joinToString("\n") { e ->
+            val dow = if (e.dayOfWeek == 8) "CN" else "T${e.dayOfWeek - 1}"
+            "$dow ${String.format(Locale.US, "%02d:%02d", e.hour, e.minute)} — ${e.subject}${if (e.room.isNotBlank()) " (${e.room})" else ""}"
+        }
+        AlertDialog.Builder(this)
+            .setTitle("AI tìm thấy ${entries.size} môn học")
+            .setMessage(lines)
+            .setPositiveButton("Lưu tất cả") { _, _ ->
+                entries.forEach { WatchHubEngine.timetable.add(it) }
+                WatchHubEngine.timetable.sortWith(compareBy<TimetableEntry> { it.dayOfWeek }.thenBy { it.hour * 60 + it.minute })
+                WatchHubEngine.saveTimetable()
+                WatchHubEngine.addLog("AI import TKb: +${entries.size} mon")
+                WatchHubEngine.notifyChanged()
+                Toast.makeText(this, "Đã lưu ${entries.size} môn học!", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Hủy", null)
+            .show()
+    }
+
     private val icsPickerLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri == null) return@registerForActivityResult
         Thread {
@@ -166,6 +220,15 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        
+        // Check if onboarding is done
+        val prefs = getSharedPreferences("watch5_hub_prefs", Context.MODE_PRIVATE)
+        if (!prefs.getBoolean("onboarding_done", false)) {
+            startActivity(Intent(this, OnboardingActivity::class.java))
+            finish()
+            return
+        }
+        
         // Proper Android 15 edge-to-edge without status bar or gesture bar overlap
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowCompat.getInsetsController(window, window.decorView).apply {
@@ -237,9 +300,9 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        b.btnSimPrev.setOnClickListener { WatchHubEngine.handleButton("prev", "app") }
-        b.btnSimCenter.setOnClickListener { WatchHubEngine.handleButton("center", "app") }
-        b.btnSimNext.setOnClickListener { WatchHubEngine.handleButton("next", "app") }
+        b.btnSimPrev.setOnClickListener { WatchHubEngine.handleButton("prev", "app"); Toast.makeText(this, "⏮ Nút trước", Toast.LENGTH_SHORT).show() }
+        b.btnSimCenter.setOnClickListener { WatchHubEngine.handleButton("center", "app"); Toast.makeText(this, "⏯ Nút giữa", Toast.LENGTH_SHORT).show() }
+        b.btnSimNext.setOnClickListener { WatchHubEngine.handleButton("next", "app"); Toast.makeText(this, "⏭ Nút tiếp", Toast.LENGTH_SHORT).show() }
 
         b.btnApproveLeft.setOnClickListener {
             WatchHubEngine.activeApproval?.let { WatchHubEngine.sendApprovalAnswer(it.id, "left") }
@@ -314,6 +377,7 @@ class MainActivity : AppCompatActivity() {
         b.btnEditBatteryAlert.setOnClickListener { showBatteryThresholdsDialog() }
         b.btnAddTimetable.setOnClickListener { showAddTimetableDialog() }
         b.btnImportIcs.setOnClickListener { icsPickerLauncher.launch("*/*") }
+        b.btnUploadTimetablePhoto.setOnClickListener { timetablePhotoLauncher.launch("image/*") }
         b.btnModeGuide.setOnClickListener { showAllModesGuideDialog() }
         b.btnSelectWatchModel.setOnClickListener { showWatchModelPicker() }
         selectedFaceFilter = if (WatchHubEngine.watchModel == WatchDeviceModel.OTHER) "all" else WatchHubEngine.watchModel.id
@@ -566,7 +630,7 @@ class MainActivity : AppCompatActivity() {
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply { marginEnd = dp(8) }
-                setOnClickListener { WatchHubEngine.selectMode(tile.mode) }
+                setOnClickListener { WatchHubEngine.selectMode(tile.mode); Toast.makeText(context, "Đã chuyển: ${tile.title}", Toast.LENGTH_SHORT).show() }
             }
             strip.addView(chip)
         }
@@ -599,7 +663,7 @@ class MainActivity : AppCompatActivity() {
                 box.addView(makeSubText(WatchHubEngine.rpgLastLog, getColor(R.color.cyan)))
 
                 val row = makeRow()
-                row.addView(makeBtn("Chơi lại Tầng 1", false) { WatchHubEngine.resetRpg() })
+                row.addView(makeBtn("Chơi lại Tầng 1", false) { WatchHubEngine.resetRpg(); Toast.makeText(this@MainActivity, "Đã reset RPG về Tầng 1", Toast.LENGTH_SHORT).show() })
                 box.addView(row)
             }
 
@@ -633,8 +697,8 @@ class MainActivity : AppCompatActivity() {
                 box.addView(cardWell)
 
                 val row = makeRow()
-                row.addView(makeBtn("IELTS", WatchHubEngine.fcDeckKey == "ielts") { WatchHubEngine.loadDeck("ielts") })
-                row.addView(makeBtn("Triết học", WatchHubEngine.fcDeckKey == "triet") { WatchHubEngine.loadDeck("triet") })
+                row.addView(makeBtn("IELTS", WatchHubEngine.fcDeckKey == "ielts") { WatchHubEngine.loadDeck("ielts"); Toast.makeText(this@MainActivity, "Đã chuyển sang bộ IELTS", Toast.LENGTH_SHORT).show() })
+                row.addView(makeBtn("Triết học", WatchHubEngine.fcDeckKey == "triet") { WatchHubEngine.loadDeck("triet"); Toast.makeText(this@MainActivity, "Đã chuyển sang bộ Triết học", Toast.LENGTH_SHORT).show() })
                 row.addView(makeBtn("Tự nhập", WatchHubEngine.fcDeckKey == "custom") { showCustomDeckDialog() })
                 box.addView(row)
             }
@@ -668,7 +732,7 @@ class MainActivity : AppCompatActivity() {
                         WatchHubEngine.notifyChanged()
                     }
                 })
-                row.addView(makeBtn("Đặt lại Trip", false) { WatchHubEngine.resetGpsTrip() })
+                row.addView(makeBtn("Đặt lại Trip", false) { WatchHubEngine.resetGpsTrip(); Toast.makeText(this@MainActivity, "Đã reset quãng đường Trip", Toast.LENGTH_SHORT).show() })
                 box.addView(row)
             }
 
@@ -690,7 +754,7 @@ class MainActivity : AppCompatActivity() {
                 val row = makeRow()
                 row.addView(makeBtn("Tỷ số", !WatchHubEngine.scoreIsGym) { WatchHubEngine.scoreIsGym = false; WatchHubEngine.notifyChanged() })
                 row.addView(makeBtn("Tập Gym", WatchHubEngine.scoreIsGym) { WatchHubEngine.scoreIsGym = true; WatchHubEngine.notifyChanged() })
-                row.addView(makeBtn("Đặt lại", false) { WatchHubEngine.resetScore() })
+                row.addView(makeBtn("Đặt lại", false) { WatchHubEngine.resetScore(); Toast.makeText(this@MainActivity, "Đã đặt lại tỷ số", Toast.LENGTH_SHORT).show() })
                 box.addView(row)
             }
 
@@ -797,7 +861,7 @@ class MainActivity : AppCompatActivity() {
                 box.addView(makeGuideBar("⏮ Chọn URL trước  •  ⏯ Kích hoạt & báo ntfy  •  ⏭ Chọn URL sau"))
                 box.addView(makeSubText("Đang chọn: ${w?.name ?: "--"} • Trạng thái: ${WatchHubEngine.webhookLastStatus.ifBlank { "Sẵn sàng" }}", getColor(R.color.cyan)))
                 val row = makeRow()
-                row.addView(makeBtn("Kích hoạt ngay", true) { WatchHubEngine.triggerWebhook() })
+                row.addView(makeBtn("Kích hoạt ngay", true) { WatchHubEngine.triggerWebhook(); Toast.makeText(this@MainActivity, "Đang gửi Webhook...", Toast.LENGTH_SHORT).show() })
                 row.addView(makeBtn("+ Thêm URL", false) { showAddWebhookDialog() })
                 if (w != null && WatchHubEngine.webhooks.size > 1) {
                     row.addView(makeBtn("Xóa", false) { WatchHubEngine.deleteWebhook(WatchHubEngine.webhookIdx) })
@@ -1267,14 +1331,14 @@ class MainActivity : AppCompatActivity() {
                     textSize = 12f
                     setTypeface(null, Typeface.BOLD)
                     setPadding(dp(10), dp(6), dp(10), dp(6))
-                    setOnClickListener { WatchHubEngine.toggleReminder(r.id) }
+                    setOnClickListener { WatchHubEngine.toggleReminder(r.id); Toast.makeText(context, if (r.enabled) "Đã tắt nhắc" else "Đã bật nhắc", Toast.LENGTH_SHORT).show() }
                 })
                 addView(TextView(context).apply {
                     text = "Xóa"
                     setTextColor(getColor(R.color.danger))
                     textSize = 12f
                     setPadding(dp(8), dp(6), dp(6), dp(6))
-                    setOnClickListener { WatchHubEngine.deleteReminder(r.id) }
+                    setOnClickListener { WatchHubEngine.deleteReminder(r.id); Toast.makeText(context, "Đã xóa nhắc", Toast.LENGTH_SHORT).show() }
                 })
             }
             box.addView(row)
@@ -1325,7 +1389,7 @@ class MainActivity : AppCompatActivity() {
                     setTextColor(getColor(R.color.danger))
                     textSize = 12f
                     setPadding(dp(8), dp(6), dp(6), dp(6))
-                    setOnClickListener { WatchHubEngine.deleteTimetableEntry(item.id) }
+                    setOnClickListener { WatchHubEngine.deleteTimetableEntry(item.id); Toast.makeText(context, "Đã xóa môn học", Toast.LENGTH_SHORT).show() }
                 })
             }
             ttBox.addView(row)
@@ -1854,58 +1918,81 @@ class MainActivity : AppCompatActivity() {
 
     private fun showAllModesGuideDialog() {
         val guide = """
-MẸO DÙNG CHUNG:
-• Bật "Kết nối đồng hồ" ở tab Đồng hồ, sau đó mở màn hình Nhạc trên Redmi Watch 5 Active.
-• Bấm 4 lần nút giữa (⏯) liên tiếp (hoặc bấm nhanh ⏮ rồi ⏭) để về Mini-OS Menu chuyển đổi giữa 13 chế độ ngay trên cổ tay.
-• Mọi thay đổi chế độ, câu trả lời AI và chỉ đường sẽ tự động đẩy thông báo tiếng Việt có dấu chữ TO qua ntfy → Mi Fitness!
+HƯỚNG DẪN SỬ DỤNG 14 CHẾ ĐỘ:
 
-CHI TIẾT 13 CHẾ ĐỘ:
-1. AI & Tin nhanh (ntfy):
-   ⏮ Hỏi nhanh AI #1 | ⏯ Hỏi nhanh AI #2 | ⏭ Tải Crypto / Thời tiết / Tin HN. (Vào tab PC & AI -> Sửa 2 nút để đổi câu hỏi).
+📋 CÁCH DÙNG CHUNG:
+• Bật "Kết nối đồng hồ" ở tab Đồng hồ
+• Mở màn hình Nhạc trên Redmi Watch
+• Bấm 4 lần nút giữa (⏯) để mở Mini-OS Menu
+• Chọn chế độ bằng ⏮/⏭, xác nhận bằng ⏯
 
-2. Nhạc điện thoại (Tính năng gốc):
-   Điều khiển trực tiếp Spotify, YouTube Music, Zing MP3, TikTok đang phát trên điện thoại!
-   ⏮ Bài trước | ⏯ Phát / Dừng | ⏭ Bài tiếp. Bấm 4 lần ⏯ bất cứ lúc nào để quay lại Menu Redmi Watch Hub!
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-3. Chỉ đường Maps (ntfy):
-   Nhập điểm đến trên app. Khi di chuyển, app tự động báo tiếng Việt có dấu khi còn ~150m (Sắp rẽ) và ~40m (Rẽ ngay).
-   ⏮ Bước trước | ⏯ Báo lại ngã rẽ | ⏭ Bước tiếp theo.
+🎵 1. NHẠC ĐIỆN THOẠI
+   ⏮ Bài trước | ⏯ Phát/Dừng | ⏭ Bài tiếp
+   • Hiển thị tên bài + ca sĩ trên app
+   • Tự báo ntfy khi đổi bài
+   • Cần cấp quyền "Truy cập thông báo"
 
-3. PC HUD & Slide:
-   Xem CPU/RAM/Pin PC. Đổi kiểu điều khiển Slide / Cuộn trang / Âm lượng trong tab PC & AI.
-   ⏮ Lùi | ⏯ Màn đen/Space/Play | ⏭ Tiếp.
+🧭 2. CHỈ ĐƯỜNG MAPS
+   Nhập điểm đến → nhận thông báo rẽ đường
+   ⏮ Bước trước | ⏯ Báo lại | ⏭ Bước tiếp
+   • Tự báo khi còn ~150m và ~40m
 
-4. Macro PC (12 phím tắt Windows):
-   ⏮ Chọn trước | ⏯ Chạy ngay trên Windows | ⏭ Chọn tiếp (có báo kết quả qua ntfy).
+🤖 3. AI GEMINI
+   ⏮ Hỏi AI #1 | ⏯ Hỏi AI #2 | ⏭ Tin/Crypto
+   • Câu trả lời chữ to qua ntfy
+   • Đổi câu hỏi trong tab PC & AI
 
-5. RPG 3 Nút:
-   ⏮ Đánh quái | ⏯ Thủ phản đòn | ⏭ Uống bình hồi máu.
+💻 4. PC HUD & SLIDE
+   ⏮ Lùi | ⏯ Đen/Space | ⏭ Tiếp
+   • Xem CPU/RAM/Pin PC
+   • Đổi chế độ trong tab PC & AI
 
-6. Flashcard Cổ Tay:
-   ⏮ Chưa thuộc | ⏯ Lật nghĩa (gửi nghĩa đầy đủ qua ntfy) | ⏭ Đã thuộc.
+🎛️ 5. MACRO PC (12 phím tắt)
+   ⏮ Chọn trước | ⏯ Chạy | ⏭ Chọn tiếp
+   • Khóa PC, tắt màn hình, Alt+Tab...
 
-7. Tốc độ GPS Xe Máy:
-   ⏮ Đặt lại Trip | ⏯ Bật/Tạm dừng GPS | ⏭ Gửi báo cáo Trip qua ntfy.
+⚔️ 6. RPG 3 NÚT
+   ⏮ Đánh quái | ⏯ Thủ phản | ⏭ Hồi máu
 
-8. Tỷ số & Tập Gym:
-   Tỷ số: ⏮ +1 Đội A | ⏯ Hoàn tác | ⏭ +1 Đội B.
-   Gym: ⏮ -1 hiệp | ⏯ Bấm giờ nghỉ | ⏭ +1 hiệp (hết giờ nghỉ báo ntfy).
+🃏 7. FLASHCARD
+   ⏮ Chưa thuộc | ⏯ Lật nghĩa | ⏭ Đã thuộc
+   • IELTS, Triết học, tự nhập
 
-9. Pomodoro Tập Trung:
-   ⏮ Đặt lại | ⏯ Chạy/Dừng | ⏭ Đổi phiên (chuyển phiên báo ntfy).
+🏍️ 8. GPS SPEED
+   ⏮ Reset | ⏯ Bật GPS | ⏭ Báo Trip
 
-10. Tính nhẩm nhanh (Speed Math):
-   ⏮ Chọn đáp án Trái | ⏯ Chọn Giữa | ⏭ Chọn Phải.
+🏆 9. TỶ SỐ & GYM
+   Tỷ số: ⏮ +A | ⏯ Hoàn tác | ⏭ +B
+   Gym: ⏮ -1 | ⏯ Giờ nghỉ | ⏭ +1
 
-11. Bộ đếm đa năng (Counter):
-   ⏮ -1 | ⏯ +1 (đạt mục tiêu báo ntfy) | ⏭ Đổi sang mục đếm khác.
+⏱️ 10. POMODORO
+   ⏮ Đặt lại | ⏯ Chạy/Dừng | ⏭ Đổi phiên
 
-12. Webhook & Nhà thông minh (HA):
-   ⏮ Chọn URL trước | ⏯ Gọi HTTP Webhook & báo ntfy | ⏭ Chọn URL sau.
+🧮 11. TÍNH NHẨM
+   ⏮ Trái | ⏯ Giữa | ⏭ Phải
+
+🔢 12. BỘ ĐẾM
+   ⏮ -1 | ⏯ +1 | ⏭ Đổi mục
+
+⚡ 13. WEBHOOK
+   ⏮ URL trước | ⏯ Kích hoạt | ⏭ URL sau
+
+🎤 14. NHẮC Ý THUYẾT TRÌNH
+   ⏮ Ý trước | ⏯ Đọc ntfy | ⏭ Ý tiếp
+   • Nhập dàn ý, đồng bộ Slide PC
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+💡 MẸO:
+• Mọi thông báo đều qua ntfy → Mi Fitness
+• Bấm 4 lần ⏯ bất cứ lúc nào về Menu
+• Xem video hướng dẫn trên GitHub
         """.trimIndent()
 
         AlertDialog.Builder(this)
-            .setTitle("Hướng dẫn sử dụng 13 chế độ")
+            .setTitle("Hướng dẫn 14 chế độ")
             .setMessage(guide)
             .setPositiveButton("Đã hiểu", null)
             .show()
