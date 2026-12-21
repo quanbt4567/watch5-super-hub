@@ -142,13 +142,19 @@ class MainActivity : AppCompatActivity() {
         b.swComboMenu.isChecked = WatchHubEngine.comboMenuEnabled
         b.swFc2Btn.isChecked = WatchHubEngine.fcPrevFlips
 
-        // Bottom Navigation
+        // Bottom Navigation (5 Tabs)
         b.bottomNav.setOnItemSelectedListener { item ->
             b.pageWatch.visibility = if (item.itemId == R.id.nav_watch) View.VISIBLE else View.GONE
             b.pageApps.visibility = if (item.itemId == R.id.nav_apps) View.VISIBLE else View.GONE
+            b.pageFaces.visibility = if (item.itemId == R.id.nav_faces) View.VISIBLE else View.GONE
             b.pagePc.visibility = if (item.itemId == R.id.nav_pc) View.VISIBLE else View.GONE
             b.pageSettings.visibility = if (item.itemId == R.id.nav_settings) View.VISIBLE else View.GONE
+            if (item.itemId == R.id.nav_faces) renderWatchfacesTab()
             true
+        }
+        b.btnRefreshFaces.setOnClickListener {
+            b.tvFacesHint.text = "Đang đồng bộ danh sách mặt đồng hồ từ GitHub Releases..."
+            triggerUpdateCheck(silent = true)
         }
 
         // Watch Stage Controls
@@ -285,6 +291,7 @@ class MainActivity : AppCompatActivity() {
             triggerUpdateCheck(silent = true)
         } else {
             refreshUpdateUi()
+            renderWatchfacesTab()
         }
     }
 
@@ -449,6 +456,7 @@ class MainActivity : AppCompatActivity() {
         renderQuickModeStrip()
         renderActiveModeCard()
         renderAppsBentoGrid()
+        renderWatchfacesTab()
         renderRemindersCard()
 
         // Logs
@@ -996,6 +1004,69 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
+    private fun renderWatchfacesTab() {
+        val box = b.watchfacesContainer
+        box.removeAllViews()
+
+        val rel = AppUpdater.latestRelease
+        val faces = if (rel != null && rel.watchfaces.isNotEmpty()) {
+            b.tvFacesHint.text = "Đang hiển thị ${rel.watchfaces.size} mặt đồng hồ từ bản ${rel.tagName} (tự động cập nhật khi có mẫu mới)."
+            rel.watchfaces
+        } else {
+            // Built-in default entry pointing to latest GitHub release download so it works immediately even offline/before API check
+            val fallbackUrl = "https://github.com/${AppUpdater.REPO_OWNER}/${AppUpdater.REPO_NAME}/releases/latest/download/CyberDragonProMax_v2.bin"
+            listOf(
+                WatchfaceAsset(
+                    fileName = "CyberDragonProMax_v2.bin",
+                    title = "CyberDragon V2 (An toàn v0)",
+                    subtitle = "Rồng tiến hóa 5 cấp • Thứ/Ngày VN • [BT] • °C • 3 nút WTH/STEP/HR (ID 167210089)",
+                    downloadUrl = fallbackUrl,
+                    sizeBytes = 19660L,
+                    tagVersion = "v2.4.0"
+                )
+            )
+        }
+
+        faces.forEach { face ->
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setBackgroundResource(R.drawable.bg_card)
+                setPadding(dp(16), dp(16), dp(16), dp(16))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(12) }
+
+                addView(makeCardHeader(face.title, "${face.fileName} • ${AppUpdater.formatSizeKb(face.sizeBytes)} • ${face.tagVersion}", R.drawable.ic_nav_faces, "#10B981"))
+                addView(makeSubText(face.subtitle, getColor(R.color.text_secondary)))
+
+                val row = makeRow()
+                row.addView(makeBtn("Lưu vào Downloads", true) {
+                    Toast.makeText(context, "Đang tải ${face.fileName}...", Toast.LENGTH_SHORT).show()
+                    AppUpdater.downloadWatchfaceBin(context, face, saveToDownloads = true) { label, _, err ->
+                        if (err != null) {
+                            Toast.makeText(context, "Lỗi tải: $err", Toast.LENGTH_LONG).show()
+                        } else {
+                            Toast.makeText(context, label ?: "Đã lưu xong!", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                })
+                row.addView(makeBtn("Nạp ngay", false) {
+                    Toast.makeText(context, "Đang tải ${face.fileName}...", Toast.LENGTH_SHORT).show()
+                    AppUpdater.downloadWatchfaceBin(context, face, saveToDownloads = false) { _, file, err ->
+                        if (err != null || file == null) {
+                            Toast.makeText(context, "Lỗi tải: ${err ?: "Thất bại"}", Toast.LENGTH_LONG).show()
+                        } else {
+                            AppUpdater.openWatchfaceFile(context, file)
+                        }
+                    }
+                })
+                addView(row)
+            }
+            box.addView(card)
+        }
+    }
+
     private fun renderRemindersCard() {
         val box = b.reminderListContainer
         box.removeAllViews()
@@ -1083,6 +1154,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             refreshUpdateUi()
+            renderWatchfacesTab()
 
             if (hasUpdate && release != null) {
                 if (!silent) showUpdateDialog(release)
@@ -1204,6 +1276,7 @@ class MainActivity : AppCompatActivity() {
                 b.pbUpdateDownload.visibility = View.GONE
                 b.btnCheckUpdate.isEnabled = true
                 refreshUpdateUi()
+            renderWatchfacesTab()
 
                 if (error != null || file == null) {
                     val msg = error ?: "Tải thất bại"

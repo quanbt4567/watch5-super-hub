@@ -9,6 +9,10 @@
         android:icon="@drawable/ic_nav_apps"
         android:title="Ứng dụng" />
     <item
+        android:id="@+id/nav_faces"
+        android:icon="@drawable/ic_nav_faces"
+        android:title="Mặt ĐH" />
+    <item
         android:id="@+id/nav_pc"
         android:icon="@drawable/ic_nav_pc"
         android:title="PC &amp; AI" />

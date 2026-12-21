@@ -1,11 +1,14 @@
 package com.watch5.hub
 
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.provider.MediaStore
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import org.json.JSONObject
@@ -15,6 +18,15 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
 
+data class WatchfaceAsset(
+    val fileName: String,
+    val title: String,
+    val subtitle: String,
+    val downloadUrl: String,
+    val sizeBytes: Long,
+    val tagVersion: String
+)
+
 data class ReleaseInfo(
     val tagName: String,
     val title: String,
@@ -22,7 +34,8 @@ data class ReleaseInfo(
     val apkUrl: String,
     val apkName: String,
     val apkSizeBytes: Long,
-    val htmlUrl: String
+    val htmlUrl: String,
+    val watchfaces: List<WatchfaceAsset> = emptyList()
 )
 
 object AppUpdater {
@@ -117,15 +130,25 @@ object AppUpdater {
                 var apkUrl = ""
                 var apkName = ""
                 var apkSize = 0L
+                val faces = mutableListOf<WatchfaceAsset>()
                 if (assets != null) {
                     for (i in 0 until assets.length()) {
                         val a = assets.getJSONObject(i)
                         val name = a.optString("name", "")
-                        if (name.endsWith(".apk", ignoreCase = true)) {
+                        val dlUrl = a.optString("browser_download_url", "")
+                        val sz = a.optLong("size", 0L)
+                        if (name.endsWith(".apk", ignoreCase = true) && apkUrl.isBlank()) {
                             apkName = name
-                            apkUrl = a.optString("browser_download_url", "")
-                            apkSize = a.optLong("size", 0L)
-                            break
+                            apkUrl = dlUrl
+                            apkSize = sz
+                        } else if (name.endsWith(".bin", ignoreCase = true) && dlUrl.isNotBlank()) {
+                            val pretty = when {
+                                name.contains("CyberDragon", true) ->
+                                    "CyberDragon V2 (An toàn v0)" to "Rồng tiến hóa 5 cấp • Thứ/Ngày VN • [BT] • °C • 3 nút WTH/STEP/HR"
+                                else ->
+                                    name.removeSuffix(".bin") to "Mặt đồng hồ tùy biến Gen2 cho Redmi Watch 5 Active (320×385)"
+                            }
+                            faces.add(WatchfaceAsset(name, pretty.first, pretty.second, dlUrl, sz, tag))
                         }
                     }
                 }
@@ -142,7 +165,8 @@ object AppUpdater {
                     apkUrl = apkUrl,
                     apkName = apkName,
                     apkSizeBytes = apkSize,
-                    htmlUrl = htmlUrl
+                    htmlUrl = htmlUrl,
+                    watchfaces = faces
                 )
                 latestRelease = info
                 val hasUpdate = isNewerVersion(tag, currentVersion)
@@ -286,6 +310,107 @@ object AppUpdater {
             true
         } catch (e: Exception) {
             WatchHubEngine.addLog("Loi mo trinh cai APK: ${e.message}")
+            false
+        }
+    }
+
+    fun formatSizeKb(bytes: Long): String {
+        if (bytes <= 0L) return "N/A"
+        return if (bytes < 1024 * 1024) {
+            String.format(java.util.Locale.US, "%.1f KB", bytes / 1024.0)
+        } else {
+            formatSizeMb(bytes)
+        }
+    }
+
+    fun downloadWatchfaceBin(
+        context: Context,
+        face: WatchfaceAsset,
+        saveToDownloads: Boolean,
+        onDone: (savedLabel: String?, cachedFile: File?, error: String?) -> Unit
+    ) {
+        io.execute {
+            try {
+                val dir = File(context.cacheDir, "updates").apply { mkdirs() }
+                val outFile = File(dir, face.fileName)
+                var currentUrl = face.downloadUrl
+                var conn: HttpURLConnection? = null
+                var redirects = 0
+                while (redirects < 6) {
+                    val c = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        instanceFollowRedirects = true
+                        connectTimeout = 12_000
+                        readTimeout = 20_000
+                        setRequestProperty("User-Agent", "Watch5SuperHub-Faces")
+                    }
+                    val status = c.responseCode
+                    if (status == HttpURLConnection.HTTP_MOVED_TEMP || status == HttpURLConnection.HTTP_MOVED_PERM ||
+                        status == HttpURLConnection.HTTP_SEE_OTHER || status == 307 || status == 308
+                    ) {
+                        val loc = c.getHeaderField("Location")
+                        c.disconnect()
+                        if (loc.isNullOrBlank()) throw Exception("Redirect rỗng")
+                        currentUrl = loc
+                        redirects++
+                        continue
+                    }
+                    conn = c
+                    break
+                }
+                val active = conn ?: throw Exception("Quá nhiều chuyển hướng")
+                if (active.responseCode !in 200..299) {
+                    val code = active.responseCode
+                    active.disconnect()
+                    throw Exception("Tải thất bại (HTTP $code)")
+                }
+                active.inputStream.use { inp ->
+                    FileOutputStream(outFile).use { out -> inp.copyTo(out) }
+                }
+                active.disconnect()
+
+                if (!outFile.exists() || outFile.length() < 1024L) {
+                    throw Exception("File .bin tải về không hợp lệ")
+                }
+
+                var label = "Đã tải ${face.fileName} (${formatSizeKb(outFile.length())})"
+                if (saveToDownloads && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val values = ContentValues().apply {
+                        put(MediaStore.Downloads.DISPLAY_NAME, face.fileName)
+                        put(MediaStore.Downloads.MIME_TYPE, "application/octet-stream")
+                        put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/Watch5Faces")
+                    }
+                    val resolver = context.contentResolver
+                    val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    if (uri != null) {
+                        resolver.openOutputStream(uri)?.use { out ->
+                            outFile.inputStream().use { inp -> inp.copyTo(out) }
+                        }
+                        label = "Đã lưu vào Downloads/Watch5Faces/${face.fileName}"
+                    }
+                }
+                main.post { onDone(label, outFile, null) }
+            } catch (e: Exception) {
+                main.post { onDone(null, null, e.message ?: "Lỗi tải file .bin") }
+            }
+        }
+    }
+
+    fun openWatchfaceFile(context: Context, binFile: File): Boolean {
+        return try {
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", binFile)
+            val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/octet-stream")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            val chooser = Intent.createChooser(viewIntent, "Mở bằng Notify for Xiaomi hoặc Gadgetbridge").apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(chooser)
+            true
+        } catch (e: Exception) {
+            WatchHubEngine.addLog("Loi mo file .bin: ${e.message}")
             false
         }
     }

@@ -379,19 +379,13 @@ def main():
         <!-- 5-Stage Cyber Dragon Evolution by Step Goal % (1021) -->
         <Widget Shape="31" Name="CyberDragonPet" X="96" Y="142" Width="128" Height="128" Alpha="255" Visible_Src="0" Index_Src="1021" DefaultIndex="0" BitmapList="(0):pet_stage_0_egg.png|(25):pet_stage_1_baby.png|(50):pet_stage_2_drake.png|(75):pet_stage_3_wyvern.png|(100):pet_stage_4_apex.png" />
 
-        <!-- Animated Cyber Energy Pulse Bar under Dragon -->
-        <Widget Shape="31" Name="anim_[0@350]_RGBA" X="64" Y="271" Width="192" Height="8" Alpha="255" Visible_Src="0" Index_Src="0" DefaultIndex="0" BitmapList="(0):pulse_0.png|(1):pulse_1.png|(2):pulse_2.png|(3):pulse_3.png" />
-
-        <!-- Live Step Count (821) -->
+        <!-- Live Step Count (821) — 100% Version-0 Safe (NO unsupported v102 FrameAnimation!) -->
         <Widget Shape="32" Name="StepsNum" X="140" Y="283" Width="70" Height="18" Alpha="255" Digits="5" Alignment="0" Spacing="0" Blanking="1" Visible_Src="0" Value_Src="821" BitmapList="{sdigits_list}" />
 
-        <!-- 6 Interactive Tap Zones (_RGBA) -->
-        <Widget Shape="30" Name="btn_[alarm]_RGBA" X="22" Y="14" Width="96" Height="28" Alpha="255" Visible_Src="0" Bitmap="tap_alarm.png" />
-        <Widget Shape="30" Name="btn_[spo2]_RGBA" X="202" Y="14" Width="96" Height="28" Alpha="255" Visible_Src="0" Bitmap="tap_spo2.png" />
-        <Widget Shape="30" Name="btn_[music]_RGBA" X="96" Y="142" Width="128" Height="128" Alpha="255" Visible_Src="0" Bitmap="tap_pet_music.png" />
-        <Widget Shape="30" Name="btn_[weather]_RGBA" X="18" Y="314" Width="88" Height="54" Alpha="255" Visible_Src="0" Bitmap="btn_wth.png" />
-        <Widget Shape="30" Name="btn_[steps]_RGBA" X="116" Y="314" Width="88" Height="54" Alpha="255" Visible_Src="0" Bitmap="btn_step.png" />
-        <Widget Shape="30" Name="btn_[hrm]_RGBA" X="214" Y="314" Width="88" Height="54" Alpha="255" Visible_Src="0" Bitmap="btn_hr.png" />
+        <!-- 3 Clean Non-Overlapping Tap Zones (Version-0 Safe) -->
+        <Widget Shape="30" Name="btn_[weather]" X="18" Y="314" Width="88" Height="54" Alpha="255" Visible_Src="0" Bitmap="btn_wth.png" />
+        <Widget Shape="30" Name="btn_[steps]" X="116" Y="314" Width="88" Height="54" Alpha="255" Visible_Src="0" Bitmap="btn_step.png" />
+        <Widget Shape="30" Name="btn_[hrm]" X="214" Y="314" Width="88" Height="54" Alpha="255" Visible_Src="0" Bitmap="btn_hr.png" />
     </Screen>
 </FaceProject>
 '''
@@ -403,17 +397,17 @@ def main():
     if os.path.exists(COMPILER_EXE):
         if os.path.exists(out_bin):
             os.remove(out_bin)
-        cmd = [COMPILER_EXE, "-b", fprj_path, "output", out_bin, "167210088"]
+        cmd = [COMPILER_EXE, "-b", fprj_path, "output", out_bin, "167210089"]
         p = subprocess.Popen(cmd, cwd=os.path.dirname(COMPILER_EXE), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         try:
             p.wait(timeout=18)
         except subprocess.TimeoutExpired:
             p.kill()
         if os.path.exists(out_bin):
-            # Patch Watchface ID at offset 0x28 so v2 never collides with v1 (167210065)
+            # Patch Watchface ID at offset 0x28 so v2Safe has its own unique ID (167210089)
             raw = bytearray(open(out_bin, "rb").read())
             if raw[0x28:0x28 + 9] == b"167210065":
-                raw[0x28:0x28 + 9] = b"167210088"
+                raw[0x28:0x28 + 9] = b"167210089"
                 with open(out_bin, "wb") as f:
                     f.write(raw)
             print(f"PROMAX_BIN_READY: {out_bin} ({os.path.getsize(out_bin)} bytes), ID={raw[0x28:0x28+9].decode('ascii')}")
