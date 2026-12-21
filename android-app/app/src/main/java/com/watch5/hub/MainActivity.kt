@@ -1541,24 +1541,63 @@ class MainActivity : AppCompatActivity() {
     private fun showPhotoStudioOptionsDialog(sourcePhoto: android.graphics.Bitmap) {
         val opts = arrayOf(
             "Ảnh cá nhân (Cắt vừa kín màn hình đồng hồ)",
-            "Thời khóa biểu / Thẻ / Mã vạch (Giữ nguyên 100% khung ảnh)"
+            "Thời khóa biểu / Thẻ / Mã vạch (Giữ nguyên 100% khung ảnh)",
+            "📋 Thời khóa biểu AI (Phân tích ảnh → bảng TKB → .bin)"
         )
         AlertDialog.Builder(this)
             .setTitle("Chọn kiểu hiển thị ảnh lên đồng hồ")
             .setItems(opts) { _, which ->
-                val fitCenter = (which == 1)
-                val isLite = WatchHubEngine.watchModel == WatchDeviceModel.RW5L
-                Toast.makeText(this, "Đang xử lý ảnh 240 màu chuẩn Gen2...", Toast.LENGTH_SHORT).show()
-                Thread {
-                    val rendered = Gen2WatchfaceStudio.renderPhotoWatchfaceBitmap(isLite, sourcePhoto, fitCenter)
-                    runOnUiThread {
-                        val title = if (fitCenter) "MyTimetable" else "MyPhotoFace"
-                        val fname = if (fitCenter) "Timetable_Watch5.bin" else "CustomPhoto_Watch5.bin"
-                        showWatchfaceExportDialog(rendered, title, fname, isLite)
+                when (which) {
+                    0, 1 -> {
+                        val fitCenter = (which == 1)
+                        val isLite = WatchHubEngine.watchModel == WatchDeviceModel.RW5L
+                        Toast.makeText(this, "Đang xử lý ảnh 240 màu chuẩn Gen2...", Toast.LENGTH_SHORT).show()
+                        Thread {
+                            val rendered = Gen2WatchfaceStudio.renderPhotoWatchfaceBitmap(isLite, sourcePhoto, fitCenter)
+                            runOnUiThread {
+                                val title = if (fitCenter) "MyTimetable" else "MyPhotoFace"
+                                val fname = if (fitCenter) "Timetable_Watch5.bin" else "CustomPhoto_Watch5.bin"
+                                showWatchfaceExportDialog(rendered, title, fname, isLite)
+                            }
+                        }.start()
                     }
-                }.start()
+                    2 -> startAiTimetableWatchface(sourcePhoto)
+                }
             }
             .show()
+    }
+
+    private fun startAiTimetableWatchface(sourcePhoto: android.graphics.Bitmap) {
+        if (WatchHubEngine.geminiApiKey.isBlank()) {
+            Toast.makeText(this, "Cần Gemini API Key — vào Cài đặt để nhập.", Toast.LENGTH_LONG).show()
+            return
+        }
+        Toast.makeText(this, "AI đang phân tích ảnh thời khóa biểu...", Toast.LENGTH_LONG).show()
+        Thread {
+            val scaled = if (sourcePhoto.width > 1024 || sourcePhoto.height > 1024) {
+                val ratio = minOf(1024f / sourcePhoto.width, 1024f / sourcePhoto.height)
+                android.graphics.Bitmap.createScaledBitmap(sourcePhoto, (sourcePhoto.width * ratio).toInt(), (sourcePhoto.height * ratio).toInt(), true)
+            } else sourcePhoto
+            val baos = java.io.ByteArrayOutputStream()
+            scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, baos)
+            val base64 = android.util.Base64.encodeToString(baos.toByteArray(), android.util.Base64.NO_WRAP)
+            runOnUiThread {
+                WatchHubEngine.analyzeTimetableImage(base64) { entries, error ->
+                    if (error != null || entries.isNullOrEmpty()) {
+                        Toast.makeText(this, error ?: "Không đọc được môn học nào — thử ảnh rõ hơn.", Toast.LENGTH_LONG).show()
+                        return@analyzeTimetableImage
+                    }
+                    Toast.makeText(this, "AI tìm thấy ${entries.size} môn — đang render bảng TKB...", Toast.LENGTH_SHORT).show()
+                    val isLite = WatchHubEngine.watchModel == WatchDeviceModel.RW5L
+                    Thread {
+                        val rendered = Gen2WatchfaceStudio.renderTimetableWatchfaceBitmap(isLite, entries)
+                        runOnUiThread {
+                            showWatchfaceExportDialog(rendered, "MyTimetableAI", "TimetableAI_Watch5.bin", isLite)
+                        }
+                    }.start()
+                }
+            }
+        }.start()
     }
 
     private fun showWatchfaceExportDialog(previewBmp: android.graphics.Bitmap, faceTitle: String, fileName: String, isLite: Boolean) {

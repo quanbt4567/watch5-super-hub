@@ -313,6 +313,150 @@ object Gen2WatchfaceStudio {
     }
 
     /**
+     * Bảng thời khóa biểu 7 cột (T2..CN) + cột giờ bên trái,
+     * tối đa 8 khung giờ, mỗi ô hiển thị tên môn rút gọn, màu ổn định theo tên môn.
+     */
+    fun renderTimetableWatchfaceBitmap(
+        isLite: Boolean,
+        entries: List<TimetableEntry>
+    ): Bitmap {
+        val w = if (isLite) 410 else 320
+        val h = if (isLite) 502 else 385
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.rgb(6, 10, 18))
+
+        val hudH = if (isLite) 76 else 60
+        val s = if (isLite) 1.28f else 1f // scale factor for Lite
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        // Top HUD bar (giờ số 24h + BAT% live của template)
+        paint.color = Color.rgb(12, 20, 34)
+        c.drawRect(0f, 0f, w.toFloat(), hudH.toFloat(), paint)
+        paint.color = Color.rgb(186, 251, 102)
+        c.drawRect(0f, hudH - 2f, w.toFloat(), hudH.toFloat(), paint)
+        // Colon static của template clock
+        val colX = if (isLite) 98f else 79f
+        val colY1 = if (isLite) 30f else 24f
+        val colY2 = if (isLite) 48f else 39f
+        val dotSz = if (isLite) 6f else 5f
+        paint.color = Color.rgb(52, 211, 153)
+        c.drawRect(colX, colY1, colX + dotSz, colY1 + dotSz, paint)
+        c.drawRect(colX, colY2, colX + dotSz, colY2 + dotSz, paint)
+        paint.color = Color.rgb(148, 163, 184)
+        paint.textSize = if (isLite) 15f else 12f
+        paint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+        paint.textAlign = Paint.Align.RIGHT
+        c.drawText("BAT", if (isLite) 330f else 255f, if (isLite) 46f else 38f, paint)
+
+        // Title
+        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        paint.textAlign = Paint.Align.CENTER
+        paint.color = Color.rgb(186, 251, 102)
+        paint.textSize = 15f * s
+        c.drawText("THỜI KHÓA BIỂU", w / 2f, hudH + 20f * s, paint)
+
+        if (entries.isEmpty()) {
+            paint.color = Color.rgb(133, 133, 142)
+            paint.textSize = 13f * s
+            c.drawText("Chưa có môn học nào", w / 2f, hudH + 60f * s, paint)
+            return quantizeBitmap240(bmp, dither = false)
+        }
+
+        // Rows = các khung giờ duy nhất, tối đa 8
+        val times = entries.map { it.hour * 60 + it.minute }.distinct().sorted().take(8)
+        val marginX = 4f * s
+        val timeColW = 34f * s
+        val gridLeft = marginX + timeColW
+        val gridW = w - gridLeft - marginX
+        val colW = gridW / 7f
+        val headerH = 18f * s
+        val gridTop = hudH + 28f * s
+        val gridBottom = h - 6f * s
+        val rowH = ((gridBottom - gridTop - headerH) / times.size).coerceAtLeast(22f * s)
+
+        val dayLabels = arrayOf("T2", "T3", "T4", "T5", "T6", "T7", "CN")
+        val palette = intArrayOf(
+            Color.rgb(186, 251, 102), Color.rgb(109, 228, 245), Color.rgb(255, 184, 77),
+            Color.rgb(184, 158, 255), Color.rgb(255, 107, 122), Color.rgb(128, 150, 255),
+            Color.rgb(52, 211, 153), Color.rgb(240, 171, 238)
+        )
+
+        // Header ngày
+        paint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+        paint.textSize = 11f * s
+        paint.color = Color.rgb(148, 163, 184)
+        paint.textAlign = Paint.Align.CENTER
+        for (d in 0 until 7) {
+            val cx = gridLeft + colW * d + colW / 2f
+            c.drawText(dayLabels[d], cx, gridTop + headerH - 4f * s, paint)
+        }
+        // Đường kẻ header
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 1f
+        paint.color = Color.rgb(41, 41, 46)
+        c.drawLine(gridLeft, gridTop + headerH, gridLeft + gridW, gridTop + headerH, paint)
+        paint.style = Paint.Style.FILL
+
+        // Cột giờ + ô lưới
+        val cellPaint = Paint().apply { color = Color.rgb(23, 23, 25) }
+        val timePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(133, 133, 142)
+            textSize = 9f * s
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
+            textAlign = Paint.Align.RIGHT
+        }
+        for ((ri, t) in times.withIndex()) {
+            val top = gridTop + headerH + rowH * ri
+            // nhãn giờ
+            c.drawText(String.format(java.util.Locale.US, "%02d:%02d", t / 60, t % 60), gridLeft - 3f * s, top + rowH / 2f + 3f * s, timePaint)
+            for (d in 0 until 7) {
+                val left = gridLeft + colW * d
+                val rect = RectF(left + 1f, top + 1f, left + colW - 1f, top + rowH - 1f)
+                c.drawRoundRect(rect, 4f * s, 4f * s, cellPaint)
+            }
+        }
+        // Đường kẻ dọc nhẹ
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 1f
+        paint.color = Color.rgb(34, 34, 38)
+        for (d in 0..7) {
+            val x = gridLeft + colW * d
+            c.drawLine(x, gridTop + headerH, x, gridTop + headerH + rowH * times.size, paint)
+        }
+        paint.style = Paint.Style.FILL
+
+        // Đặt môn vào ô
+        val subjectPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        for (e in entries) {
+            val ri = times.indexOf(e.hour * 60 + e.minute)
+            if (ri < 0) continue
+            val dowIdx = when (e.dayOfWeek) {
+                2 -> 0; 3 -> 1; 4 -> 2; 5 -> 3; 6 -> 4; 7 -> 5; else -> 6
+            }
+            val left = gridLeft + colW * dowIdx
+            val top = gridTop + headerH + rowH * ri
+            val cx = left + colW / 2f
+            val cy = top + rowH / 2f
+            // Màu ổn định theo tên môn
+            val colorIdx = Math.abs(e.subject.hashCode()) % palette.size
+            subjectPaint.color = palette[colorIdx]
+            subjectPaint.textSize = 9.5f * s
+            val label = e.subject.trim().take(7)
+            // Cắt vừa chiều rộng ô
+            while (subjectPaint.measureText(label) > colW - 6f && subjectPaint.textSize > 6f * s) {
+                subjectPaint.textSize -= 0.5f * s
+            }
+            c.drawText(label, cx, cy + 3f * s, subjectPaint)
+        }
+
+        return quantizeBitmap240(bmp, dither = false)
+    }
+
+    /**
      * Fast 240-color quantizer (6x6x6 RGB cube = 216 + 24 pure grays = 240 <= 256 colors)
      * with optional Floyd-Steinberg dithering so photos look crisp and compress cleanly.
      */

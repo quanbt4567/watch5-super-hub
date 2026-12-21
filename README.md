@@ -1,10 +1,10 @@
-# Redmi Watch Hub (`v2.6.2` — Redmi Watch Active Series Edition)
+# Redmi Watch Hub (`v2.6.3` — Redmi Watch Active Series Edition)
 
 **Hệ sinh thái mở rộng toàn diện cho toàn bộ dòng Redmi Watch Active / Lite** (**Redmi Watch 3 Active**, **Redmi Watch 5 Active**, **Redmi Watch 5 Lite**, **Redmi Watch 6 Active**) — kết hợp kênh điều khiển 3 nút (`MediaSessionCompat`) + thông báo chữ TO tiếng Việt có dấu qua **`ntfy`** + App Android OLED **5 tab** (chọn dòng máy & lọc **Kho Mặt Đồng Hồ `.bin`** theo đúng độ phân giải, **tự cập nhật OTA trong app**) + **Muse Laptop Command Center** (`http://localhost:3456/muse`).
 
 - 🌐 **Trang giới thiệu & Mô phỏng tương tác:** [https://quanbt4567.github.io/watch5-super-hub/](https://quanbt4567.github.io/watch5-super-hub/)
 - 🎬 **Video hướng dẫn sử dụng chi tiết (Full HD • Lồng tiếng Việt & Phụ đề):** [Xem ngay trên Website](https://quanbt4567.github.io/watch5-super-hub/#tutorial)
-- 📦 **Tải bản cài sẵn mới nhất (`v2.6.2` — `.apk` + trọn bộ `.bin` 4 dòng Active/Lite):** [GitHub Releases](https://github.com/quanbt4567/watch5-super-hub/releases/latest)
+- 📦 **Tải bản cài sẵn mới nhất (`v2.6.3` — `.apk` + trọn bộ `.bin` 4 dòng Active/Lite):** [GitHub Releases](https://github.com/quanbt4567/watch5-super-hub/releases/latest)
 - 🛡️ **An toàn 100% với app ngân hàng VN:** Không sử dụng `AccessibilityService` (Quyền Trợ năng), không vẽ đè màn hình (`SYSTEM_ALERT_WINDOW`), giữ nguyên firmware gốc của đồng hồ.
 
 ---
@@ -14,7 +14,7 @@
 ### 1. Trên Điện thoại Android (Bắt buộc để dùng full tính năng di động & 4G)
 | # | Ứng dụng cần cài | Nguồn tải | Vai trò & Lưu ý quan trọng |
 |---|---|---|---|
-| **1** | **Redmi Watch Hub (`v2.6.2`)** | [GitHub Releases](https://github.com/quanbt4567/watch5-super-hub/releases/latest) (`Watch5SuperHub_ProMax.apk`) | App trung tâm chứa **14 chế độ cổ tay**, **Kho Mặt Đồng Hồ `.bin`** (lưu vào Downloads / mở thẳng Notify & Gadgetbridge), tự cập nhật OTA ngay trong app, chạy bền khi khóa màn hình (nhớ chọn **Pin → Không hạn chế** trên HyperOS). |
+| **1** | **Redmi Watch Hub (`v2.6.3`)** | [GitHub Releases](https://github.com/quanbt4567/watch5-super-hub/releases/latest) (`Watch5SuperHub_ProMax.apk`) | App trung tâm chứa **14 chế độ cổ tay**, **Kho Mặt Đồng Hồ `.bin`** (lưu vào Downloads / mở thẳng Notify & Gadgetbridge), tự cập nhật OTA ngay trong app, chạy bền khi khóa màn hình (nhớ chọn **Pin → Không hạn chế** trên HyperOS). |
 | **2** | **ntfy** (Miễn phí) | **Google Play Store** | Nhận thông báo đẩy **tiếng Việt có dấu chữ TO** cho câu trả lời Gemini AI, Chỉ đường Maps (báo sắp rẽ), Lịch nhắc tự động & tin từ Muse PC. Tạo 1 tên topic riêng (VD `watch5-tenban-123`) rồi nhập cùng topic đó vào **Redmi Watch Hub → Cài đặt** và `http://localhost:3456/muse`. |
 | **3** | **App kết nối đồng hồ** *(chọn 1 trong 3)* | **CH Play** / **F-Droid** | • **Mi Fitness chính chủ (CH Play — Khuyên dùng cho thông báo):** Chuyển tiếp **100% thông báo có dấu chữ to MIỄN PHÍ** cho `ntfy`, `Redmi Watch Hub`, Zalo, Messenger, kể cả khi màn hình điện thoại đang sáng.<br>• **Notify for Xiaomi (CH Play):** Hỗ trợ nạp thẳng mặt đồng hồ `.bin` tùy biến không cần Gadgetbridge *(lưu ý bản Free giới hạn hiển thị nội dung văn bản thông báo một số app)*.<br>• **Gadgetbridge (F-Droid / Codeberg):** Mã nguồn mở 100%, nạp `.bin` + xuất DB SQLite sức khỏe *(trên HyperOS 2 cần cấp quyền thông báo đầy đủ)*. |
 | **4** | **Gemini API Key** *(Miễn phí)* | [Google AI Studio](https://aistudio.google.com/apikey) | Nhập vào **Redmi Watch Hub → Cài đặt** để dùng **2 nút hỏi nhanh AI** (`gemini-helium` tự động dự phòng `gemini-3.8-flash`) chạy trực tiếp bằng 4G không cần PC. |
@@ -38,7 +38,7 @@
 
 ---
 
-## 14 Chế độ cổ tay & Kho Mặt Đồng Hồ trong App Android (`v2.6.2`)
+## 14 Chế độ cổ tay & Kho Mặt Đồng Hồ trong App Android (`v2.6.3`)
 
 Giao diện **OLED Obsidian 5 Tab** (Đồng hồ · 13 Ứng dụng · **Mặt ĐH** · PC & AI · Cài đặt) với 33+ icon vector nét mảnh, xử lý chuẩn Edge-to-Edge Android 15, **tự động đồng bộ kho mặt đồng hồ `.bin`** từ GitHub Releases và **tự cập nhật OTA ngay trong app**:
 
