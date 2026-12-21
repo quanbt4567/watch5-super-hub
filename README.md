@@ -1,10 +1,10 @@
-# Watch5 Super Hub (`v2.5.0` — Redmi Watch Active Series Edition)
+# Redmi Watch Hub (`v2.6.0` — Redmi Watch Active Series Edition)
 
 **Hệ sinh thái mở rộng toàn diện cho toàn bộ dòng Redmi Watch Active / Lite** (**Redmi Watch 3 Active**, **Redmi Watch 5 Active**, **Redmi Watch 5 Lite**, **Redmi Watch 6 Active**) — kết hợp kênh điều khiển 3 nút (`MediaSessionCompat`) + thông báo chữ TO tiếng Việt có dấu qua **`ntfy`** + App Android OLED **5 tab** (chọn dòng máy & lọc **Kho Mặt Đồng Hồ `.bin`** theo đúng độ phân giải, **tự cập nhật OTA trong app**) + **Muse Laptop Command Center** (`http://localhost:3456/muse`).
 
 - 🌐 **Trang giới thiệu & Mô phỏng tương tác:** [https://quanbt4567.github.io/watch5-super-hub/](https://quanbt4567.github.io/watch5-super-hub/)
 - 🎬 **Video hướng dẫn sử dụng chi tiết (Full HD • Lồng tiếng Việt & Phụ đề):** [Xem ngay trên Website](https://quanbt4567.github.io/watch5-super-hub/#tutorial)
-- 📦 **Tải bản cài sẵn mới nhất (`v2.5.0` — `.apk` + trọn bộ `.bin` 4 dòng Active/Lite):** [GitHub Releases](https://github.com/quanbt4567/watch5-super-hub/releases/latest)
+- 📦 **Tải bản cài sẵn mới nhất (`v2.6.0` — `.apk` + trọn bộ `.bin` 4 dòng Active/Lite):** [GitHub Releases](https://github.com/quanbt4567/watch5-super-hub/releases/latest)
 - 🛡️ **An toàn 100% với app ngân hàng VN:** Không sử dụng `AccessibilityService` (Quyền Trợ năng), không vẽ đè màn hình (`SYSTEM_ALERT_WINDOW`), giữ nguyên firmware gốc của đồng hồ.
 
 ---
@@ -14,10 +14,10 @@
 ### 1. Trên Điện thoại Android (Bắt buộc để dùng full tính năng di động & 4G)
 | # | Ứng dụng cần cài | Nguồn tải | Vai trò & Lưu ý quan trọng |
 |---|---|---|---|
-| **1** | **Watch5 Super Hub (`v2.5`)** | [GitHub Releases](https://github.com/quanbt4567/watch5-super-hub/releases/latest) (`Watch5SuperHub_ProMax.apk`) | App trung tâm chứa **13 chế độ cổ tay**, **Kho Mặt Đồng Hồ `.bin`** (lưu vào Downloads / mở thẳng Notify & Gadgetbridge), tự cập nhật OTA ngay trong app, chạy bền khi khóa màn hình (nhớ chọn **Pin → Không hạn chế** trên HyperOS). |
-| **2** | **ntfy** (Miễn phí) | **Google Play Store** | Nhận thông báo đẩy **tiếng Việt có dấu chữ TO** cho câu trả lời Gemini AI, Chỉ đường Maps (báo sắp rẽ), Lịch nhắc tự động & tin từ Muse PC. Tạo 1 tên topic riêng (VD `watch5-tenban-123`) rồi nhập cùng topic đó vào **Watch5 Hub → Cài đặt** và `http://localhost:3456/muse`. |
-| **3** | **App kết nối đồng hồ** *(chọn 1 trong 3)* | **CH Play** / **F-Droid** | • **Mi Fitness chính chủ (CH Play — Khuyên dùng cho thông báo):** Chuyển tiếp **100% thông báo có dấu chữ to MIỄN PHÍ** cho `ntfy`, `Watch5 Hub`, Zalo, Messenger, kể cả khi màn hình điện thoại đang sáng.<br>• **Notify for Xiaomi (CH Play):** Hỗ trợ nạp thẳng mặt đồng hồ `.bin` tùy biến không cần Gadgetbridge *(lưu ý bản Free giới hạn hiển thị nội dung văn bản thông báo một số app)*.<br>• **Gadgetbridge (F-Droid / Codeberg):** Mã nguồn mở 100%, nạp `.bin` + xuất DB SQLite sức khỏe *(trên HyperOS 2 cần cấp quyền thông báo đầy đủ)*. |
-| **4** | **Gemini API Key** *(Miễn phí)* | [Google AI Studio](https://aistudio.google.com/apikey) | Nhập vào **Watch5 Hub → Cài đặt** để dùng **2 nút hỏi nhanh AI** (`gemini-helium` tự động dự phòng `gemini-3.8-flash`) chạy trực tiếp bằng 4G không cần PC. |
+| **1** | **Redmi Watch Hub (`v2.6`)** | [GitHub Releases](https://github.com/quanbt4567/watch5-super-hub/releases/latest) (`Watch5SuperHub_ProMax.apk`) | App trung tâm chứa **14 chế độ cổ tay**, **Kho Mặt Đồng Hồ `.bin`** (lưu vào Downloads / mở thẳng Notify & Gadgetbridge), tự cập nhật OTA ngay trong app, chạy bền khi khóa màn hình (nhớ chọn **Pin → Không hạn chế** trên HyperOS). |
+| **2** | **ntfy** (Miễn phí) | **Google Play Store** | Nhận thông báo đẩy **tiếng Việt có dấu chữ TO** cho câu trả lời Gemini AI, Chỉ đường Maps (báo sắp rẽ), Lịch nhắc tự động & tin từ Muse PC. Tạo 1 tên topic riêng (VD `watch5-tenban-123`) rồi nhập cùng topic đó vào **Redmi Watch Hub → Cài đặt** và `http://localhost:3456/muse`. |
+| **3** | **App kết nối đồng hồ** *(chọn 1 trong 3)* | **CH Play** / **F-Droid** | • **Mi Fitness chính chủ (CH Play — Khuyên dùng cho thông báo):** Chuyển tiếp **100% thông báo có dấu chữ to MIỄN PHÍ** cho `ntfy`, `Redmi Watch Hub`, Zalo, Messenger, kể cả khi màn hình điện thoại đang sáng.<br>• **Notify for Xiaomi (CH Play):** Hỗ trợ nạp thẳng mặt đồng hồ `.bin` tùy biến không cần Gadgetbridge *(lưu ý bản Free giới hạn hiển thị nội dung văn bản thông báo một số app)*.<br>• **Gadgetbridge (F-Droid / Codeberg):** Mã nguồn mở 100%, nạp `.bin` + xuất DB SQLite sức khỏe *(trên HyperOS 2 cần cấp quyền thông báo đầy đủ)*. |
+| **4** | **Gemini API Key** *(Miễn phí)* | [Google AI Studio](https://aistudio.google.com/apikey) | Nhập vào **Redmi Watch Hub → Cài đặt** để dùng **2 nút hỏi nhanh AI** (`gemini-helium` tự động dự phòng `gemini-3.8-flash`) chạy trực tiếp bằng 4G không cần PC. |
 
 ### 2. Trên Laptop / PC Windows (Tùy chọn — mở khóa điều khiển PC & Muse AI)
 | # | Công cụ cần cài | Nguồn tải | Vai trò |
@@ -30,20 +30,20 @@
 
 ## Bối cảnh phần cứng & Kiến trúc 2 kênh tối ưu
 
-**Redmi Watch 5 Active** sử dụng chip **SiFli SF32LB551** chạy **RT-Thread RTOS** đóng (không hỗ trợ `.rpk` mini-app, không có GPS tích hợp, chỉ hỗ trợ mặt đồng hồ Gen2 tối đa `FaceProgramma_Version 101`). **Watch5 Super Hub** biến giới hạn này thành lợi thế bằng 3 lớp sạch:
+**Redmi Watch 5 Active** sử dụng chip **SiFli SF32LB551** chạy **RT-Thread RTOS** đóng (không hỗ trợ `.rpk` mini-app, không có GPS tích hợp, chỉ hỗ trợ mặt đồng hồ Gen2 tối đa `FaceProgramma_Version 101`). **Redmi Watch Hub** biến giới hạn này thành lợi thế bằng 3 lớp sạch:
 
-1. **Kênh nhập lệnh 3 nút (`MediaSessionCompat`):** Bắt 3 nút `⏮`, `⏯`, `⏭` trên màn hình Nhạc của đồng hồ kể cả khi điện thoại tắt màn hình. **Bấm 4 lần nút giữa (`⏯`) liên tiếp** để về **Mini-OS Menu** chọn nhanh 13 chế độ!
+1. **Kênh nhập lệnh 3 nút (`MediaSessionCompat`):** Bắt 3 nút `⏮`, `⏯`, `⏭` trên màn hình Nhạc của đồng hồ kể cả khi điện thoại tắt màn hình. **Bấm 4 lần nút giữa (`⏯`) liên tiếp** để về **Mini-OS Menu** chọn nhanh 14 chế độ!
 2. **Kênh xuất chữ TO tiếng Việt có dấu (`ntfy` JSON UTF-8):** Thay vì đọc chữ nhỏ li ti trên màn hình Nhạc, mọi câu trả lời **Gemini AI**, **Chỉ đường Maps báo sắp rẽ**, **đổi chế độ**, **lật Flashcard**, **lịch nhắc** đều tự bắn thông báo có dấu chữ to qua `ntfy` → Mi Fitness / Notify!
 3. **Mặt đồng hồ Gen2 bản địa (`CyberDragonProMax_v2.bin`, ID `167210089`):** Chuẩn 100% `Version 0` (loại bỏ hoàn toàn `FrameAnimation v102` không tương thích gây treo máy trên Redmi Watch 5 Active).
 
 ---
 
-## 13 Chế độ cổ tay & Kho Mặt Đồng Hồ trong App Android (`v2.4.0`)
+## 14 Chế độ cổ tay & Kho Mặt Đồng Hồ trong App Android (`v2.6.0`)
 
 Giao diện **OLED Obsidian 5 Tab** (Đồng hồ · 13 Ứng dụng · **Mặt ĐH** · PC & AI · Cài đặt) với 33+ icon vector nét mảnh, xử lý chuẩn Edge-to-Edge Android 15, **tự động đồng bộ kho mặt đồng hồ `.bin`** từ GitHub Releases và **tự cập nhật OTA ngay trong app**:
 
 1. **✨ AI & Tin nhanh (2 nút hỏi nhanh → `ntfy`):** `⏮` Hỏi nhanh AI #1 · `⏯` Hỏi nhanh AI #2 · `⏭` Tải Crypto Binance / Thời tiết / Tin HN — tự bắn câu trả lời tiếng Việt có dấu chữ to qua `ntfy`. Mặc định dùng **`gemini-helium`** với dự phòng **`gemini-3.8-flash`** (tùy chỉnh model trong Cài đặt).
-2. **🎵 Nhạc điện thoại (Tính năng gốc):** Điều khiển trực tiếp **Spotify, YouTube Music, Zing MP3, TikTok** đang phát trên điện thoại qua `AudioManager.dispatchMediaKeyEvent` — vẫn bấm **4 lần `⏯`** để quay về Menu Watch5 Hub!
+2. **🎵 Nhạc điện thoại (Tính năng gốc):** Điều khiển trực tiếp **Spotify, YouTube Music, Zing MP3, TikTok** đang phát trên điện thoại qua `MediaSessionManager` — hiển thị tên bài + ca sĩ + trạng thái phát, tự báo khi đổi bài qua `ntfy`. Vẫn bấm **4 lần `⏯`** để quay về Menu Redmi Watch Hub!
 3. **🧭 Chỉ đường Maps qua thông báo:** Nhập địa điểm → dùng **Fused/Wi-Fi/GPS** (chạy được cả trong nhà!) + OpenStreetMap/OSRM miễn phí → tự động báo **Sắp rẽ (~150m)** và **Rẽ ngay (~40m)** tiếng Việt có dấu qua `ntfy`.
 4. **💻 PC HUD & Slide Remote:** Xem CPU/RAM/Pin PC, đổi chế độ Slide / Cuộn trang / Âm lượng, bắn phản hồi trực tiếp qua `ntfy`.
 5. **🎛️ Stream Deck Windows (12 Macro):** Khóa PC, tắt màn hình chạy nền, về Desktop (`Win+D`), tắt/bật loa & mic, chụp màn hình PNG, Alt+Tab, hẹn tắt máy 30 phút.
@@ -55,8 +55,9 @@ Giao diện **OLED Obsidian 5 Tab** (Đồng hồ · 13 Ứng dụng · **Mặt 
 11. **🧮 Tính nhẩm nhanh 3 nút (Speed Math):** Mini-game chọn đáp án Trái / Giữa / Phải theo chuỗi kỷ lục.
 12. **🔢 Bộ đếm đa năng (Counter):** Đếm uống nước, lượt học, chống đẩy, tùy chỉnh — đạt mục tiêu tự báo `ntfy`.
 13. **⚡ Webhook & Nhà thông minh (Home Assistant):** Gọi HTTP GET/POST tùy biến từ 3 nút cổ tay & báo kết quả qua `ntfy`.
+14. **🎤 Nhắc ý thuyết trình (Teleprompter):** Nhập kịch bản, bấm ⏮/⏭ để chuyển ý, bấm ⏯ để đọc đầy đủ qua `ntfy` — tùy chọn đồng bộ slide PC.
 
-*(Ngoài ra có sẵn **Lịch nhắc nhở tự động** chạy nền trên cả Điện thoại và PC Server, cùng bảng **Hướng dẫn 13 chế độ** tích hợp ngay trong app.)*
+*(Ngoài ra có sẵn **Lịch nhắc nhở tự động** chạy nền trên cả Điện thoại và PC Server, cùng bảng **Hướng dẫn 14 chế độ** tích hợp ngay trong app.)*
 
 ---
 
@@ -86,7 +87,7 @@ Sau đó mở **`http://localhost:3456/muse`** trên trình duyệt Laptop để
 | **Redmi Watch 6 Active** | `66590` | `390×450` | `CyberDragonV2_Watch6Active.bin` |
 
 - Tất cả đều sử dụng **100% widget `FaceProgramma_Version = 0`** đã xác minh từ `DeviceInfo.db`: Đồng hồ 24h, `BAT` % / `CAL` (Calo tiêu thụ thật) / `BPM` (Nhịp tim), Thứ tiếng Việt (`T2`–`CN`) + Ngày/Tháng, Nhiệt độ `°C` (có bảo vệ `Visible_Src="4"`), Rồng tiến hóa 5 cấp theo `% bước chân` và 3 vùng chạm an toàn `SPO2` / `STEP` / `HR`.
-- Mở **Watch5 Hub → Tab `Mặt ĐH`** → chọn đúng chip tên dòng máy của bạn để tải đúng độ phân giải và nạp thẳng qua **Notify for Xiaomi / Gadgetbridge**.
+- Mở **Redmi Watch Hub → Tab `Mặt ĐH`** → chọn đúng chip tên dòng máy của bạn để tải đúng độ phân giải và nạp thẳng qua **Notify for Xiaomi / Gadgetbridge**.
 
 ---
 

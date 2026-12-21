@@ -385,12 +385,22 @@ object AppUpdater {
 
                 var label = "Đã tải ${face.fileName} (${formatSizeKb(outFile.length())})"
                 if (saveToDownloads && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val resolver = context.contentResolver
+                    // Xóa file trùng tên trước khi insert để tránh sinh "(1)"
+                    val projection = arrayOf(MediaStore.MediaColumns._ID)
+                    val selection = "${MediaStore.MediaColumns.DISPLAY_NAME}=? AND ${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?"
+                    val selectionArgs = arrayOf(face.fileName, "%Watch5Faces%")
+                    resolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, projection, selection, selectionArgs, null)?.use { cursor ->
+                        while (cursor.moveToNext()) {
+                            val id = cursor.getLong(0)
+                            resolver.delete(MediaStore.Downloads.EXTERNAL_CONTENT_URI.buildUpon().appendPath(id.toString()).build(), null, null)
+                        }
+                    }
                     val values = ContentValues().apply {
                         put(MediaStore.Downloads.DISPLAY_NAME, face.fileName)
                         put(MediaStore.Downloads.MIME_TYPE, "application/octet-stream")
                         put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/Watch5Faces")
                     }
-                    val resolver = context.contentResolver
                     val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
                     if (uri != null) {
                         resolver.openOutputStream(uri)?.use { out ->

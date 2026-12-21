@@ -11,13 +11,15 @@ android {
         applicationId = "com.watch5.hub"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "2.5.1"
+        versionCode = 13
+        versionName = "2.6.0"
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            // Ký bằng debug keystore — repo không chứa keystore release (cố ý)
+            signingConfig = signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -42,5 +44,6 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.android.material:material:1.12.0")
     implementation("androidx.media:media:1.7.0")
+    implementation("com.google.zxing:core:3.5.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 }

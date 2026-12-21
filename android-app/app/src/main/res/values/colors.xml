@@ -8,6 +8,7 @@
     <color name="well">#090C13</color>
     <color name="border">#1E283A</color>
     <color name="border_bright">#31415E</color>
+    <color name="border_subtle">#2A3548</color>
     <color name="text_primary">#F8FAFC</color>
     <color name="text_secondary">#CBD5E1</color>
     <color name="text_muted">#7D8FA8</color>

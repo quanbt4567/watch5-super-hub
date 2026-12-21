@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<FaceProject DeviceType="3652">
+    <Screen Title="CyberDragonW5L" Bitmap="preview.png">
+        <Widget Shape="30" Name="Background" X="0" Y="0" Width="410" Height="502" Alpha="255" Visible_Src="0" Bitmap="bg_main.png" />
+
+        <Widget Shape="32" Name="BatteryNum" X="72" Y="28" Width="48" Height="20" Alpha="255" Digits="3" Alignment="0" Spacing="0" Blanking="1" Visible_Src="0" Value_Src="841" BitmapList="sdigit_0.png|sdigit_1.png|sdigit_2.png|sdigit_3.png|sdigit_4.png|sdigit_5.png|sdigit_6.png|sdigit_7.png|sdigit_8.png|sdigit_9.png|sdigit_dash.png" />
+        <Widget Shape="32" Name="CaloriesNum" X="186" Y="28" Width="64" Height="20" Alpha="255" Digits="4" Alignment="0" Spacing="0" Blanking="1" Visible_Src="0" Value_Src="823" BitmapList="sdigit_0.png|sdigit_1.png|sdigit_2.png|sdigit_3.png|sdigit_4.png|sdigit_5.png|sdigit_6.png|sdigit_7.png|sdigit_8.png|sdigit_9.png|sdigit_dash.png" />
+        <Widget Shape="32" Name="HeartRateNum" X="307" Y="28" Width="48" Height="20" Alpha="255" Digits="3" Alignment="0" Spacing="0" Blanking="1" Visible_Src="0" Value_Src="822" BitmapList="sdigit_0.png|sdigit_1.png|sdigit_2.png|sdigit_3.png|sdigit_4.png|sdigit_5.png|sdigit_6.png|sdigit_7.png|sdigit_8.png|sdigit_9.png|sdigit_dash.png" />
+
+        <Widget Shape="31" Name="HourHigh" X="75" Y="55" Width="52" Height="70" Alpha="255" Visible_Src="0" Index_Src="1000911" DefaultIndex="0" BitmapList="(0):digit_0.png|(1):digit_1.png|(2):digit_2.png" />
+        <Widget Shape="31" Name="HourLow" X="133" Y="55" Width="52" Height="70" Alpha="255" Visible_Src="0" Index_Src="911" DefaultIndex="0" BitmapList="(0):digit_0.png|(1):digit_1.png|(2):digit_2.png|(3):digit_3.png|(4):digit_4.png|(5):digit_5.png|(6):digit_6.png|(7):digit_7.png|(8):digit_8.png|(9):digit_9.png" />
+        <Widget Shape="31" Name="MinHigh" X="225" Y="55" Width="52" Height="70" Alpha="255" Visible_Src="0" Index_Src="1211" DefaultIndex="0" BitmapList="(0):digit_0.png|(1):digit_1.png|(2):digit_2.png|(3):digit_3.png|(4):digit_4.png|(5):digit_5.png" />
+        <Widget Shape="31" Name="MinLow" X="283" Y="55" Width="52" Height="70" Alpha="255" Visible_Src="0" Index_Src="1111" DefaultIndex="0" BitmapList="(0):digit_0.png|(1):digit_1.png|(2):digit_2.png|(3):digit_3.png|(4):digit_4.png|(5):digit_5.png|(6):digit_6.png|(7):digit_7.png|(8):digit_8.png|(9):digit_9.png" />
+
+        <Widget Shape="31" Name="WeekVN" X="64" Y="143" Width="30" Height="20" Alpha="255" Visible_Src="0" Index_Src="2012" DefaultIndex="1" BitmapList="(0):week_0.png|(1):week_1.png|(2):week_2.png|(3):week_3.png|(4):week_4.png|(5):week_5.png|(6):week_6.png" />
+        <Widget Shape="32" Name="DayNum" X="114" Y="143" Width="32" Height="20" Alpha="255" Digits="2" Alignment="0" Spacing="0" Blanking="1" Visible_Src="0" Value_Src="1812" BitmapList="sdigit_0.png|sdigit_1.png|sdigit_2.png|sdigit_3.png|sdigit_4.png|sdigit_5.png|sdigit_6.png|sdigit_7.png|sdigit_8.png|sdigit_9.png|sdigit_dash.png" />
+        <Widget Shape="32" Name="MonthNum" X="164" Y="143" Width="32" Height="20" Alpha="255" Digits="2" Alignment="0" Spacing="0" Blanking="1" Visible_Src="0" Value_Src="1012" BitmapList="sdigit_0.png|sdigit_1.png|sdigit_2.png|sdigit_3.png|sdigit_4.png|sdigit_5.png|sdigit_6.png|sdigit_7.png|sdigit_8.png|sdigit_9.png|sdigit_dash.png" />
+        <Widget Shape="32" Name="TempNum" X="310" Y="143" Width="48" Height="20" Alpha="255" Digits="3" Alignment="0" Spacing="0" Blanking="1" Visible_Src="4" Value_Src="2031" BitmapList="sdigit_0.png|sdigit_1.png|sdigit_2.png|sdigit_3.png|sdigit_4.png|sdigit_5.png|sdigit_6.png|sdigit_7.png|sdigit_8.png|sdigit_9.png|sdigit_dash.png" />
+
+        <Widget Shape="31" Name="CyberDragonPet" X="117" Y="188" Width="176" Height="176" Alpha="255" Visible_Src="0" Index_Src="1021" DefaultIndex="0" BitmapList="(0):pet_stage_0_egg.png|(25):pet_stage_1_baby.png|(50):pet_stage_2_drake.png|(75):pet_stage_3_wyvern.png|(100):pet_stage_4_apex.png" />
+        <Widget Shape="32" Name="StepsNum" X="191" Y="380" Width="80" Height="20" Alpha="255" Digits="5" Alignment="0" Spacing="0" Blanking="1" Visible_Src="0" Value_Src="821" BitmapList="sdigit_0.png|sdigit_1.png|sdigit_2.png|sdigit_3.png|sdigit_4.png|sdigit_5.png|sdigit_6.png|sdigit_7.png|sdigit_8.png|sdigit_9.png|sdigit_dash.png" />
+        <Widget Shape="30" Name="btn_[spo2]" X="24" Y="418" Width="112" Height="64" Alpha="255" Visible_Src="0" Bitmap="btn_spo2.png" />
+        <Widget Shape="30" Name="btn_[steps]" X="148" Y="418" Width="112" Height="64" Alpha="255" Visible_Src="0" Bitmap="btn_step.png" />
+        <Widget Shape="30" Name="btn_[hrm]" X="272" Y="418" Width="112" Height="64" Alpha="255" Visible_Src="0" Bitmap="btn_hr.png" />
+    </Screen>
+</FaceProject>

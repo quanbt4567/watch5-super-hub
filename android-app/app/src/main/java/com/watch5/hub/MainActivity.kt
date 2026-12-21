@@ -70,7 +70,8 @@ class MainActivity : AppCompatActivity() {
             AppTileMeta(WatchMode.POMODORO, "Pomodoro", "Hẹn giờ tập trung nền", R.drawable.ic_app_timer, "#FB7185"),
             AppTileMeta(WatchMode.SPEED_MATH, "Tính nhẩm nhanh", "Mini-game 3 nút chọn đáp án", R.drawable.ic_app_math, "#60A5FA"),
             AppTileMeta(WatchMode.COUNTER, "Bộ đếm đa năng", "Uống nước, học tập, chống đẩy", R.drawable.ic_app_counter, "#2DD4BF"),
-            AppTileMeta(WatchMode.WEBHOOK, "Webhook & HA", "Bật đèn & lệnh nhà thông minh", R.drawable.ic_app_webhook, "#F472B6")
+            AppTileMeta(WatchMode.WEBHOOK, "Webhook & HA", "Bật đèn & lệnh nhà thông minh", R.drawable.ic_app_webhook, "#F472B6"),
+            AppTileMeta(WatchMode.TELEPROMPTER, "Nhắc ý Slide", "Dàn ý thuyết trình 3 nút + PC", R.drawable.ic_mac_mic, "#F59E0B")
         )
     }
 
@@ -94,6 +95,60 @@ class MainActivity : AppCompatActivity() {
     private val notifPermLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { /* optional */ }
+
+    private var pendingQrScanCallback: ((String) -> Unit)? = null
+    private val qrImagePickerLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        Thread {
+            try {
+                val bmp = contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it) }
+                val decoded = if (bmp != null) Gen2WatchfaceStudio.decodeQrFromBitmap(bmp) else null
+                runOnUiThread {
+                    if (!decoded.isNullOrBlank()) {
+                        pendingQrScanCallback?.invoke(decoded)
+                    } else {
+                        Toast.makeText(this, "Không nhận diện được mã QR trong ảnh này — hãy cắt sát vào mã QR!", Toast.LENGTH_LONG).show()
+                    }
+                }
+            } catch (e: Exception) {
+                runOnUiThread { Toast.makeText(this, "Lỗi đọc ảnh: ${e.message}", Toast.LENGTH_LONG).show() }
+            }
+        }.start()
+    }
+
+    private val photoFacePickerLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        Thread {
+            try {
+                val raw = contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it) }
+                runOnUiThread {
+                    if (raw != null) showPhotoStudioOptionsDialog(raw)
+                    else Toast.makeText(this, "Không mở được ảnh này!", Toast.LENGTH_SHORT).show()
+                }
+            } catch (e: Exception) {
+                runOnUiThread { Toast.makeText(this, "Lỗi đọc ảnh: ${e.message}", Toast.LENGTH_LONG).show() }
+            }
+        }.start()
+    }
+
+    private val icsPickerLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        Thread {
+            try {
+                val text = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
+                val added = WatchHubEngine.importIcsTimetable(text)
+                runOnUiThread {
+                    Toast.makeText(
+                        this,
+                        if (added > 0) "Đã nhập $added buổi học từ file .ICS!" else "Không tìm thấy sự kiện mới trong file .ICS.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            } catch (e: Exception) {
+                runOnUiThread { Toast.makeText(this, "Lỗi đọc file .ICS: ${e.message}", Toast.LENGTH_LONG).show() }
+            }
+        }.start()
+    }
 
     private val gpsPermLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -157,6 +212,9 @@ class MainActivity : AppCompatActivity() {
             b.tvFacesHint.text = "Đang đồng bộ danh sách mặt đồng hồ từ GitHub Releases..."
             triggerUpdateCheck(silent = true)
         }
+        b.btnStudioVietQr.setOnClickListener { showVietQrStudioDialog() }
+        b.btnStudioCustomQr.setOnClickListener { showCustomQrStudioDialog() }
+        b.btnStudioPhoto.setOnClickListener { photoFacePickerLauncher.launch("image/*") }
 
         // Watch Stage Controls
         val toggleServiceAction = View.OnClickListener {
@@ -239,7 +297,7 @@ class MainActivity : AppCompatActivity() {
             WatchHubEngine.saveNtfySettings(b.etNtfyTopic.text.toString(), b.swNtfyPushAll.isChecked)
             WatchHubEngine.pushWatchAlert(
                 "Test tiếng Việt có dấu ✅",
-                "Watch5 Hub v${AppUpdater.getCurrentVersionName(this)} đã kết nối ntfy thành công! Hiển thị rõ ràng trên Redmi Watch 5 Active.",
+                "Redmi Watch Hub v${AppUpdater.getCurrentVersionName(this)} đã kết nối ntfy thành công! Hiển thị rõ ràng trên Redmi Watch 5 Active.",
                 "high",
                 "white_check_mark"
             )
@@ -249,6 +307,13 @@ class MainActivity : AppCompatActivity() {
             WatchHubEngine.saveNtfySettings(b.etNtfyTopic.text.toString(), checked)
         }
         b.btnAddReminder.setOnClickListener { showAddReminderDialog() }
+        b.swBatteryAlert.isChecked = WatchHubEngine.batteryAlertEnabled
+        b.swBatteryAlert.setOnCheckedChangeListener { _, checked ->
+            WatchHubEngine.saveBatteryAlertPrefs(checked, WatchHubEngine.batteryHighPct, WatchHubEngine.batteryLowPct)
+        }
+        b.btnEditBatteryAlert.setOnClickListener { showBatteryThresholdsDialog() }
+        b.btnAddTimetable.setOnClickListener { showAddTimetableDialog() }
+        b.btnImportIcs.setOnClickListener { icsPickerLauncher.launch("*/*") }
         b.btnModeGuide.setOnClickListener { showAllModesGuideDialog() }
         b.btnSelectWatchModel.setOnClickListener { showWatchModelPicker() }
         selectedFaceFilter = if (WatchHubEngine.watchModel == WatchDeviceModel.OTHER) "all" else WatchHubEngine.watchModel.id
@@ -318,77 +383,11 @@ class MainActivity : AppCompatActivity() {
         super.onStart()
         WatchHubEngine.addListener(uiListener)
         renderAll()
-        handleDemoIntent(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        handleDemoIntent(intent)
-    }
-
-    private fun handleDemoIntent(it: Intent?) {
-        if (it == null) return
-        if (it.hasExtra("demo_mask")) {
-            val mask = it.getBooleanExtra("demo_mask", false)
-            if (mask) {
-                b.etPcUrl.setText("http://192.168.1.100:3456")
-                b.etGeminiKey.setText("AIzaSy••••••••••••••••••••••")
-                b.etNtfyTopic.setText("watch5-demo-channel")
-            } else {
-                b.etPcUrl.setText(WatchHubEngine.pcUrl)
-                b.etGeminiKey.setText(WatchHubEngine.geminiApiKey)
-                b.etNtfyTopic.setText(WatchHubEngine.ntfyTopic)
-            }
-            it.removeExtra("demo_mask")
-        }
-        if (it.hasExtra("demo_tab")) {
-            val tabIdx = it.getIntExtra("demo_tab", 0)
-            val navId = when (tabIdx) {
-                1 -> R.id.nav_apps
-                2 -> R.id.nav_faces
-                3 -> R.id.nav_pc
-                4 -> R.id.nav_settings
-                else -> R.id.nav_watch
-            }
-            b.bottomNav.selectedItemId = navId
-            it.removeExtra("demo_tab")
-        }
-        val filter = it.getStringExtra("demo_filter")
-        if (!filter.isNullOrBlank()) {
-            selectedFaceFilter = filter
-            renderWatchfacesTab()
-            it.removeExtra("demo_filter")
-        }
-        val modeName = it.getStringExtra("demo_mode")
-        if (!modeName.isNullOrBlank()) {
-            WatchMode.values().firstOrNull { m -> m.name.equals(modeName, ignoreCase = true) }?.let { m ->
-                WatchHubEngine.wristMenuOpen = false
-                WatchHubEngine.selectMode(m, announce = false)
-            }
-            it.removeExtra("demo_mode")
-        }
-        val btn = it.getStringExtra("demo_btn")
-        if (!btn.isNullOrBlank()) {
-            when (btn.lowercase()) {
-                "menu" -> WatchHubEngine.openWristMenu()
-                "close_menu" -> { WatchHubEngine.wristMenuOpen = false; WatchHubEngine.notifyChanged() }
-                "prev", "center", "next" -> WatchHubEngine.handleButton(btn.lowercase(), "demo")
-            }
-            it.removeExtra("demo_btn")
-        }
-        if (it.hasExtra("demo_scroll")) {
-            val targetY = it.getIntExtra("demo_scroll", 0)
-            val activeSv = listOf(b.pageWatch, b.pageApps, b.pageFaces, b.pagePc, b.pageSettings)
-                .firstOrNull { v -> v.visibility == View.VISIBLE }
-            activeSv?.post {
-                android.animation.ObjectAnimator.ofInt(activeSv, "scrollY", targetY).apply {
-                    duration = 750L
-                    start()
-                }
-            }
-            it.removeExtra("demo_scroll")
-        }
     }
 
     override fun onResume() {
@@ -537,6 +536,7 @@ class MainActivity : AppCompatActivity() {
         renderAppsBentoGrid()
         renderWatchfacesTab()
         renderRemindersCard()
+        renderBatteryAndTimetableUi()
 
         // Logs
         b.tvLogs.text = synchronized(WatchHubEngine.logs) {
@@ -848,7 +848,12 @@ class MainActivity : AppCompatActivity() {
             WatchMode.MUSIC_PASS -> {
                 box.addView(makeCardHeader("Nhạc điện thoại (Tính năng gốc)", "Spotify • YouTube Music • Zing MP3 • TikTok", R.drawable.ic_app_music, "#F43F5E"))
                 box.addView(makeGuideBar("⏮ Bài trước  •  ⏯ Phát / Dừng  •  ⏭ Bài tiếp  •  Bấm 4 lần ⏯ về Menu"))
-                box.addView(makeSubText("Lệnh gần nhất: ${WatchHubEngine.musicLastAction}", getColor(R.color.cyan)))
+                val status = if (WatchHubEngine.musicPlaying) "▶ Đang phát" else "⏸ Tạm dừng"
+                val nowPlaying = if (WatchHubEngine.musicTitle.isNotBlank()) {
+                    "Đang phát: ${WatchHubEngine.musicTitle} — ${WatchHubEngine.musicArtist} ($status)"
+                } else "Chưa có nhạc đang phát — mở app nhạc trước"
+                box.addView(makeSubText(nowPlaying, getColor(R.color.cyan)))
+                box.addView(makeSubText("Lệnh gần nhất: ${WatchHubEngine.musicLastAction}", getColor(R.color.text_muted)))
                 val r1 = makeRow()
                 r1.addView(makeBtn("Bài trước", false) { WatchHubEngine.handleButton("prev", "app") })
                 r1.addView(makeBtn("Phát / Dừng", true) { WatchHubEngine.handleButton("center", "app") })
@@ -861,6 +866,23 @@ class MainActivity : AppCompatActivity() {
                         Toast.makeText(this, "Đã nhường quyền Media gốc cho Spotify/YT Music!", Toast.LENGTH_SHORT).show()
                     }
                 })
+                box.addView(r2)
+            }
+
+            WatchMode.TELEPROMPTER -> {
+                val total = WatchHubEngine.teleprompterCues.size.coerceAtLeast(1)
+                val curIdx = WatchHubEngine.teleprompterIdx.coerceIn(0, total - 1)
+                val curCue = WatchHubEngine.teleprompterCues.getOrNull(curIdx) ?: ""
+                box.addView(makeCardHeader("Nhắc ý Thuyết trình (${curIdx + 1}/$total)", if (WatchHubEngine.teleprompterSyncPcSlide) "Đồng bộ chuyển Slide PC • Đẩy chữ to qua ntfy" else "Chế độ độc lập 4G • Đẩy chữ to qua ntfy", R.drawable.ic_mac_mic, "#F59E0B"))
+                box.addView(makeGuideBar("⏮ Ý trước (+Lùi Slide)  •  ⏯ Đọc ntfy  •  ⏭ Ý tiếp (+Tiếp Slide)"))
+                box.addView(makeSubText(curCue, getColor(R.color.text_primary)))
+                val r1 = makeRow()
+                r1.addView(makeBtn("⏮ Ý trước", false) { WatchHubEngine.handleButton("prev", "app") })
+                r1.addView(makeBtn("⏯ Đẩy ntfy", true) { WatchHubEngine.handleButton("center", "app") })
+                r1.addView(makeBtn("⏭ Ý tiếp", false) { WatchHubEngine.handleButton("next", "app") })
+                box.addView(r1)
+                val r2 = makeRow()
+                r2.addView(makeBtn("Sửa dàn ý & Đồng bộ Slide PC", false) { showTeleprompterEditorDialog() })
                 box.addView(r2)
             }
         }
@@ -1259,6 +1281,386 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun renderBatteryAndTimetableUi() {
+        val batNow = if (WatchHubEngine.phoneBatteryPct >= 0) {
+            " • Pin hiện tại: ${WatchHubEngine.phoneBatteryPct}%${if (WatchHubEngine.phoneCharging) " (Đang sạc)" else ""}"
+        } else ""
+        b.tvBatteryAlertInfo.text = "Báo lên đồng hồ khi sạc >= ${WatchHubEngine.batteryHighPct}% hoặc tụt <= ${WatchHubEngine.batteryLowPct}%$batNow"
+
+        val ttBox = b.timetableListContainer
+        ttBox.removeAllViews()
+        if (WatchHubEngine.timetable.isEmpty()) {
+            ttBox.addView(makeSubText("Chưa có môn học nào. Bấm + Thêm môn học hoặc Nhập file .ICS từ Google Calendar để tự nhắc trước 10 phút qua ntfy."))
+            return
+        }
+        WatchHubEngine.timetable.forEach { item ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setBackgroundResource(R.drawable.bg_well)
+                setPadding(dp(12), dp(10), dp(10), dp(10))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(8) }
+                addView(LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    val timeTxt = String.format(Locale.US, "%02d:%02d", item.hour, item.minute)
+                    val roomTxt = if (item.room.isNotBlank()) " • Phòng ${item.room}" else ""
+                    addView(TextView(context).apply {
+                        text = "${WatchHubEngine.dayOfWeekLabel(item.dayOfWeek)} $timeTxt — ${item.subject}"
+                        setTextColor(getColor(R.color.text_primary))
+                        textSize = 13f
+                        setTypeface(null, Typeface.BOLD)
+                    })
+                    addView(TextView(context).apply {
+                        text = "Nhắc trước ${item.leadMinutes} phút qua ntfy$roomTxt"
+                        setTextColor(getColor(R.color.text_muted))
+                        textSize = 11.5f
+                    })
+                })
+                addView(TextView(context).apply {
+                    text = "Xóa"
+                    setTextColor(getColor(R.color.danger))
+                    textSize = 12f
+                    setPadding(dp(8), dp(6), dp(6), dp(6))
+                    setOnClickListener { WatchHubEngine.deleteTimetableEntry(item.id) }
+                })
+            }
+            ttBox.addView(row)
+        }
+    }
+
+    // ==================== OFFLINE WATCHFACE STUDIO (VIETQR / QR / PHOTO -> .BIN) ====================
+
+    private fun showVietQrStudioDialog() {
+        val scroll = android.widget.ScrollView(this)
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(10), dp(18), dp(8))
+        }
+        scroll.addView(wrap)
+
+        var selectedBankIdx = 0
+        val btnPickBank = MaterialButton(this).apply {
+            text = "Ngân hàng: ${Gen2WatchfaceStudio.VN_BANKS[0].displayName}"
+            isAllCaps = false
+        }
+        btnPickBank.setOnClickListener {
+            val labels = Gen2WatchfaceStudio.VN_BANKS.map { "${it.shortName} — ${it.displayName}" }.toTypedArray()
+            AlertDialog.Builder(this)
+                .setTitle("Chọn ngân hàng (NAPAS VietQR)")
+                .setItems(labels) { _, which ->
+                    selectedBankIdx = which
+                    btnPickBank.text = "Ngân hàng: ${Gen2WatchfaceStudio.VN_BANKS[which].displayName}"
+                }
+                .show()
+        }
+
+        val etAcc = EditText(this).apply { hint = "Số tài khoản (VD: 0987654321)"; inputType = android.text.InputType.TYPE_CLASS_TEXT }
+        val etName = EditText(this).apply { hint = "Tên chủ TK hiển thị dưới QR (VD: MINH QUAN)" }
+        val etAmt = EditText(this).apply { hint = "Số tiền cố định VNĐ (để trống = người quét tự nhập)"; inputType = android.text.InputType.TYPE_CLASS_NUMBER }
+        val btnScanGallery = MaterialButton(this).apply {
+            text = "Hoặc quét từ ảnh QR Ngân hàng có sẵn trong máy"
+            isAllCaps = false
+        }
+
+        wrap.addView(btnPickBank)
+        wrap.addView(etAcc)
+        wrap.addView(etName)
+        wrap.addView(etAmt)
+        wrap.addView(btnScanGallery)
+
+        val dlg = AlertDialog.Builder(this)
+            .setTitle("Tạo Mặt Đồng Hồ VietQR (.bin)")
+            .setMessage("Mã VietQR tạo 100% offline chuẩn NAPAS — không gửi số tài khoản lên mạng.")
+            .setView(scroll)
+            .setPositiveButton("Xem trước & Tạo .bin") { _, _ ->
+                val bank = Gen2WatchfaceStudio.VN_BANKS[selectedBankIdx]
+                val acc = etAcc.text.toString().trim()
+                if (acc.isBlank()) {
+                    Toast.makeText(this, "Vui lòng nhập số tài khoản!", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                val payload = Gen2WatchfaceStudio.buildVietQrPayload(bank.bin, acc, etAmt.text.toString())
+                val footer = etName.text.toString().trim().ifBlank { acc }
+                val isLite = WatchHubEngine.watchModel == WatchDeviceModel.RW5L
+                val bmp = Gen2WatchfaceStudio.renderQrWatchfaceBitmap(
+                    isLite = isLite,
+                    qrPayload = payload,
+                    headerLabel = "VIETQR • ${bank.shortName}",
+                    footerLabel = footer,
+                    accentColor = Color.parseColor("#10B981")
+                )
+                showWatchfaceExportDialog(bmp, "VietQR ${bank.shortName}", "VietQR_${bank.shortName}.bin", isLite)
+            }
+            .setNegativeButton("Đóng", null)
+            .create()
+
+        btnScanGallery.setOnClickListener {
+            pendingQrScanCallback = { scannedPayload ->
+                dlg.dismiss()
+                val footer = etName.text.toString().trim().ifBlank { "QUET CHUYEN KHOAN" }
+                val isLite = WatchHubEngine.watchModel == WatchDeviceModel.RW5L
+                val bmp = Gen2WatchfaceStudio.renderQrWatchfaceBitmap(
+                    isLite = isLite,
+                    qrPayload = scannedPayload,
+                    headerLabel = "VIETQR",
+                    footerLabel = footer,
+                    accentColor = Color.parseColor("#10B981")
+                )
+                showWatchfaceExportDialog(bmp, "VietQR Scan", "VietQR_Scanned.bin", isLite)
+            }
+            qrImagePickerLauncher.launch("image/*")
+        }
+        dlg.show()
+    }
+
+    private fun showCustomQrStudioDialog() {
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(10), dp(18), dp(8))
+        }
+        var isWifi = true
+        val btnToggle = MaterialButton(this).apply {
+            text = "Loại: QR Wi-Fi (chạm để đổi sang QR Zalo / Link)"
+            isAllCaps = false
+        }
+        val etField1 = EditText(this).apply { hint = "Tên Wi-Fi (SSID)" }
+        val etField2 = EditText(this).apply { hint = "Mật khẩu Wi-Fi (để trống nếu không có pass)" }
+        val etLabel = EditText(this).apply { hint = "Chú thích dưới mã QR (VD: WIFI NHA QUAN)" }
+
+        btnToggle.setOnClickListener {
+            isWifi = !isWifi
+            if (isWifi) {
+                btnToggle.text = "Loại: QR Wi-Fi (chạm để đổi sang QR Zalo / Link)"
+                etField1.hint = "Tên Wi-Fi (SSID)"
+                etField2.visibility = View.VISIBLE
+                etLabel.hint = "Chú thích dưới mã QR (VD: WIFI NHA)"
+            } else {
+                btnToggle.text = "Loại: QR Zalo / Facebook / Link (chạm đổi Wi-Fi)"
+                etField1.hint = "Dán link Zalo / Facebook / Website / Nội dung QR"
+                etField2.visibility = View.GONE
+                etLabel.hint = "Tiêu đề hiển thị (VD: ZALO MINH QUAN)"
+            }
+        }
+        wrap.addView(btnToggle); wrap.addView(etField1); wrap.addView(etField2); wrap.addView(etLabel)
+
+        AlertDialog.Builder(this)
+            .setTitle("Tạo Mặt Đồng Hồ QR Wi-Fi / Zalo")
+            .setView(wrap)
+            .setPositiveButton("Xem trước & Tạo .bin") { _, _ ->
+                val f1 = etField1.text.toString().trim()
+                if (f1.isBlank()) {
+                    Toast.makeText(this, "Vui lòng nhập nội dung QR!", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                val payload = if (isWifi) Gen2WatchfaceStudio.buildWifiQrPayload(f1, etField2.text.toString()) else f1
+                val header = if (isWifi) "WI-FI QR" else "QR LINK"
+                val footer = etLabel.text.toString().trim().ifBlank { f1.take(22) }
+                val isLite = WatchHubEngine.watchModel == WatchDeviceModel.RW5L
+                val bmp = Gen2WatchfaceStudio.renderQrWatchfaceBitmap(
+                    isLite = isLite,
+                    qrPayload = payload,
+                    headerLabel = header,
+                    footerLabel = footer,
+                    accentColor = Color.parseColor("#38BDF8")
+                )
+                val fname = if (isWifi) "WiFiQR_Watch5.bin" else "CustomQR_Watch5.bin"
+                showWatchfaceExportDialog(bmp, header, fname, isLite)
+            }
+            .setNegativeButton("Hủy", null)
+            .show()
+    }
+
+    private fun showPhotoStudioOptionsDialog(sourcePhoto: android.graphics.Bitmap) {
+        val opts = arrayOf(
+            "Ảnh cá nhân (Cắt vừa kín màn hình đồng hồ)",
+            "Thời khóa biểu / Thẻ / Mã vạch (Giữ nguyên 100% khung ảnh)"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("Chọn kiểu hiển thị ảnh lên đồng hồ")
+            .setItems(opts) { _, which ->
+                val fitCenter = (which == 1)
+                val isLite = WatchHubEngine.watchModel == WatchDeviceModel.RW5L
+                Toast.makeText(this, "Đang xử lý ảnh 240 màu chuẩn Gen2...", Toast.LENGTH_SHORT).show()
+                Thread {
+                    val rendered = Gen2WatchfaceStudio.renderPhotoWatchfaceBitmap(isLite, sourcePhoto, fitCenter)
+                    runOnUiThread {
+                        val title = if (fitCenter) "MyTimetable" else "MyPhotoFace"
+                        val fname = if (fitCenter) "Timetable_Watch5.bin" else "CustomPhoto_Watch5.bin"
+                        showWatchfaceExportDialog(rendered, title, fname, isLite)
+                    }
+                }.start()
+            }
+            .show()
+    }
+
+    private fun showWatchfaceExportDialog(previewBmp: android.graphics.Bitmap, faceTitle: String, fileName: String, isLite: Boolean) {
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(18), dp(14), dp(18), dp(8))
+        }
+        val iv = ImageView(this).apply {
+            setImageBitmap(previewBmp)
+            adjustViewBounds = true
+            layoutParams = LinearLayout.LayoutParams(dp(220), dp(264))
+        }
+        val tvInfo = TextView(this).apply {
+            text = "Đích: ${if (isLite) "Redmi Watch 5 Lite (410×502)" else "Redmi Watch 5 Active (320×385)"}\nGiờ số 24h & Pin % sẽ hiển thị trực tiếp ở thanh trên cùng."
+            setTextColor(getColor(R.color.text_secondary))
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setPadding(0, dp(10), 0, 0)
+        }
+        wrap.addView(iv); wrap.addView(tvInfo)
+
+        AlertDialog.Builder(this)
+            .setTitle("Xem trước Mặt Đồng Hồ (.bin)")
+            .setView(wrap)
+            .setPositiveButton("Tạo .bin & Nạp qua Notify") { _, _ ->
+                exportCustomWatchfaceBin(previewBmp, faceTitle, fileName, isLite, openNotify = true)
+            }
+            .setNeutralButton("Chỉ lưu vào Downloads") { _, _ ->
+                exportCustomWatchfaceBin(previewBmp, faceTitle, fileName, isLite, openNotify = false)
+            }
+            .setNegativeButton("Hủy", null)
+            .show()
+    }
+
+    private fun exportCustomWatchfaceBin(
+        bmp: android.graphics.Bitmap,
+        title: String,
+        fileName: String,
+        isLite: Boolean,
+        openNotify: Boolean
+    ) {
+        Toast.makeText(this, "Đang biên dịch file .bin offline...", Toast.LENGTH_SHORT).show()
+        Thread {
+            try {
+                // Generate unique 9-digit Xiaomi Watchface ID (167210201..900) so it installs cleanly alongside CyberDragon!
+                val suffix = (System.currentTimeMillis() / 1000L % 700L + 201L).toInt()
+                val uniqueId = String.format(Locale.US, "167210%03d", suffix)
+                val binData = Gen2WatchfaceStudio.buildWatchfaceBin(this, isLite, bmp, title, uniqueId)
+                val (localFile, savedPath) = Gen2WatchfaceStudio.saveBinToDownloads(this, fileName, binData)
+                WatchHubEngine.addLog("Da tao mat DH offline: $fileName (${binData.size}B, ID=$uniqueId)")
+                runOnUiThread {
+                    val kb = String.format(Locale.US, "%.1f KB", binData.size / 1024.0)
+                    Toast.makeText(this, "Đã tạo $fileName ($kb) tại $savedPath!", Toast.LENGTH_LONG).show()
+                    if (openNotify) {
+                        val status = AppUpdater.openWatchfaceFile(this, localFile)
+                        Toast.makeText(this, status, Toast.LENGTH_LONG).show()
+                    }
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    Toast.makeText(this, "Lỗi đóng gói .bin: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
+    }
+
+    // ==================== TELEPROMPTER, BATTERY ALERT & TIMETABLE DIALOGS ====================
+
+    private fun showTeleprompterEditorDialog() {
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(10), dp(18), dp(6))
+        }
+        val etScript = EditText(this).apply {
+            hint = "Mỗi dòng là 1 ý thuyết trình..."
+            setText(WatchHubEngine.teleprompterCues.joinToString("\n"))
+            minLines = 6
+            gravity = Gravity.TOP or Gravity.START
+        }
+        val cbSync = android.widget.CheckBox(this).apply {
+            text = "Đồng bộ chuyển Slide PC khi bấm ⏮ / ⏭"
+            isChecked = WatchHubEngine.teleprompterSyncPcSlide
+        }
+        wrap.addView(etScript); wrap.addView(cbSync)
+        AlertDialog.Builder(this)
+            .setTitle("Dàn ý Thuyết trình (Mỗi dòng = 1 ý)")
+            .setView(wrap)
+            .setPositiveButton("Lưu kịch bản") { _, _ ->
+                WatchHubEngine.saveTeleprompter(etScript.text.toString(), cbSync.isChecked)
+                Toast.makeText(this, "Đã lưu ${WatchHubEngine.teleprompterCues.size} ý thuyết trình!", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Hủy", null)
+            .show()
+    }
+
+    private fun showBatteryThresholdsDialog() {
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(10), dp(18), dp(6))
+        }
+        val etHigh = EditText(this).apply {
+            hint = "Ngưỡng báo đầy pin (%) — VD: 90"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setText(WatchHubEngine.batteryHighPct.toString())
+        }
+        val etLow = EditText(this).apply {
+            hint = "Ngưỡng báo pin yếu (%) — VD: 15"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setText(WatchHubEngine.batteryLowPct.toString())
+        }
+        wrap.addView(etHigh); wrap.addView(etLow)
+        AlertDialog.Builder(this)
+            .setTitle("Ngưỡng báo Pin điện thoại (ntfy)")
+            .setView(wrap)
+            .setPositiveButton("Lưu") { _, _ ->
+                val hi = etHigh.text.toString().toIntOrNull() ?: 90
+                val lo = etLow.text.toString().toIntOrNull() ?: 15
+                WatchHubEngine.saveBatteryAlertPrefs(b.swBatteryAlert.isChecked, hi, lo)
+                Toast.makeText(this, "Đã lưu ngưỡng pin: Đầy $hi% / Yếu $lo%", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Hủy", null)
+            .show()
+    }
+
+    private fun showAddTimetableDialog() {
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(10), dp(18), dp(6))
+        }
+        var selectedDow = 2
+        val days = arrayOf("Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "Chủ nhật")
+        val btnDay = MaterialButton(this).apply {
+            text = "Ngày học: Thứ 2"
+            isAllCaps = false
+        }
+        btnDay.setOnClickListener {
+            AlertDialog.Builder(this)
+                .setTitle("Chọn thứ trong tuần")
+                .setItems(days) { _, which ->
+                    selectedDow = which + 2
+                    btnDay.text = "Ngày học: ${days[which]}"
+                }
+                .show()
+        }
+        val etTime = EditText(this).apply { hint = "Giờ vào lớp (HH:mm — VD: 07:30)"; setText("07:30") }
+        val etSubj = EditText(this).apply { hint = "Tên môn học (VD: Giải tích 2)" }
+        val etRoom = EditText(this).apply { hint = "Phòng học (VD: B204)" }
+        val etLead = EditText(this).apply { hint = "Nhắc trước bao nhiêu phút (mặc định 10)"; inputType = android.text.InputType.TYPE_CLASS_NUMBER; setText("10") }
+        wrap.addView(btnDay); wrap.addView(etTime); wrap.addView(etSubj); wrap.addView(etRoom); wrap.addView(etLead)
+
+        AlertDialog.Builder(this)
+            .setTitle("Thêm lịch học vào Thời Khóa Biểu")
+            .setView(wrap)
+            .setPositiveButton("Lưu") { _, _ ->
+                val parts = etTime.text.toString().trim().split(":")
+                val hr = parts.getOrNull(0)?.toIntOrNull() ?: 7
+                val mn = parts.getOrNull(1)?.toIntOrNull() ?: 30
+                val lead = etLead.text.toString().toIntOrNull() ?: 10
+                WatchHubEngine.addTimetableEntry(selectedDow, hr, mn, etSubj.text.toString(), etRoom.text.toString(), lead)
+                Toast.makeText(this, "Đã thêm lịch học!", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Hủy", null)
+            .show()
+    }
+
     // ==================== IN-APP OTA UPDATER ====================
 
     private fun triggerUpdateCheck(silent: Boolean) {
@@ -1377,7 +1779,7 @@ class MainActivity : AppCompatActivity() {
         downloadDialogBar = bar
         downloadDialog?.dismiss()
         downloadDialog = AlertDialog.Builder(this)
-            .setTitle("Đang tải Watch5 Hub ${release.tagName}")
+            .setTitle("Đang tải Redmi Watch Hub ${release.tagName}")
             .setView(box)
             .setCancelable(false)
             .show()
@@ -1422,7 +1824,7 @@ class MainActivity : AppCompatActivity() {
                     AlertDialog.Builder(this)
                         .setTitle("Cấp quyền cài đặt bản cập nhật")
                         .setMessage(
-                            "Android cần bạn bật quyền \"Cài đặt ứng dụng không xác định\" cho Watch5 Hub (chỉ cần bật 1 lần).\n\n" +
+                            "Android cần bạn bật quyền \"Cài đặt ứng dụng không xác định\" cho Redmi Watch Hub (chỉ cần bật 1 lần).\n\n" +
                             "Sau khi bật công tắc và bấm quay lại, bản cập nhật ${release.tagName} sẽ tự động mở trình cài đặt!"
                         )
                         .setPositiveButton("Mở Cài đặt") { _, _ -> AppUpdater.openInstallPermissionSettings(this) }
@@ -1463,7 +1865,7 @@ CHI TIẾT 13 CHẾ ĐỘ:
 
 2. Nhạc điện thoại (Tính năng gốc):
    Điều khiển trực tiếp Spotify, YouTube Music, Zing MP3, TikTok đang phát trên điện thoại!
-   ⏮ Bài trước | ⏯ Phát / Dừng | ⏭ Bài tiếp. Bấm 4 lần ⏯ bất cứ lúc nào để quay lại Menu Watch5 Hub!
+   ⏮ Bài trước | ⏯ Phát / Dừng | ⏭ Bài tiếp. Bấm 4 lần ⏯ bất cứ lúc nào để quay lại Menu Redmi Watch Hub!
 
 3. Chỉ đường Maps (ntfy):
    Nhập điểm đến trên app. Khi di chuyển, app tự động báo tiếng Việt có dấu khi còn ~150m (Sắp rẽ) và ~40m (Rẽ ngay).

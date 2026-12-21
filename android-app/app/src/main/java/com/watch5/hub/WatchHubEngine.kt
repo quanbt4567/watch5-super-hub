@@ -46,7 +46,8 @@ enum class WatchMode(val label: String, val tag: String) {
     COUNTER("Bo Dem", "COUNTER"),
     WEBHOOK("Webhook HA", "WEBHOOK"),
     NAVIGATION("Chi Duong", "MAPS NAV"),
-    MUSIC_PASS("Nhac Dien Thoai", "NHAC DT")
+    MUSIC_PASS("Nhac Dien Thoai", "NHAC DT"),
+    TELEPROMPTER("Nhac Y Thuyet Trinh", "PROMPTER")
 }
 
 data class NavStep(
@@ -67,6 +68,18 @@ data class ReminderItem(
     val title: String,
     val message: String,
     val repeatDaily: Boolean = true,
+    var enabled: Boolean = true,
+    var lastFiredDate: String = ""
+)
+
+data class TimetableEntry(
+    val id: String,
+    val dayOfWeek: Int, // 2=T2, 3=T3, 4=T4, 5=T5, 6=T6, 7=T7, 8=CN
+    val hour: Int,
+    val minute: Int,
+    val subject: String,
+    val room: String,
+    val leadMinutes: Int = 10,
     var enabled: Boolean = true,
     var lastFiredDate: String = ""
 )
@@ -101,7 +114,7 @@ object WatchHubEngine {
     var isServiceRunning: Boolean = false
     var pcConnected: Boolean = false
     var pcHostname: String = "--"
-    var pcUrl: String = "http://10.11.4.179:3456"
+    var pcUrl: String = "http://192.168.1.100:3456"
     var watchModel: WatchDeviceModel = WatchDeviceModel.RW5A
     var geminiApiKey: String = ""
     var geminiModel: String = "gemini-helium"
@@ -115,6 +128,28 @@ object WatchHubEngine {
     var asciiSafe: Boolean = true
     var comboMenuEnabled: Boolean = true
     var fcPrevFlips: Boolean = false
+
+    // Battery Alert state (notify watch via ntfy when phone battery is full or low)
+    var batteryAlertEnabled: Boolean = true
+    var batteryHighPct: Int = 90
+    var batteryLowPct: Int = 15
+    var phoneBatteryPct: Int = -1
+    var phoneCharging: Boolean = false
+    private var batteryHighNotified: Boolean = false
+    private var batteryLowNotified: Boolean = false
+
+    // Smart Class Timetable (reminders 10m before class via ntfy + .ics import)
+    val timetable = mutableListOf<TimetableEntry>()
+
+    // Teleprompter (Mode #14: 3-button presentation cues + optional PC slide sync)
+    val teleprompterCues = mutableListOf(
+        "Mở đầu: Chào mọi người, hôm nay mình giới thiệu Redmi Watch Hub cho dòng Redmi Watch Active.",
+        "Điểm nhấn 1: Điều khiển 2 chiều bằng 3 nút nhạc gốc, an toàn 100% cho app ngân hàng.",
+        "Điểm nhấn 2: Tích hợp Gemini AI, chỉ đường Maps tiếng Việt có dấu qua ntfy và tạo mặt đồng hồ VietQR offline.",
+        "Kết luận: Dự án mã nguồn mở miễn phí, tự cập nhật OTA trong app. Cảm ơn mọi người đã lắng nghe!"
+    )
+    var teleprompterIdx: Int = 0
+    var teleprompterSyncPcSlide: Boolean = true
 
     // GPS Speedometer & Trip state (Gives Redmi Watch 5 Active live phone GPS!)
     var gpsSpeedKmh: Int = 0
@@ -132,6 +167,9 @@ object WatchHubEngine {
     private var lastBtnAt: Long = 0L
     private val centerTapTimes = ArrayDeque<Long>()
     var musicLastAction: String = "Điều khiển Spotify / YT Music / Zing MP3"
+    var musicTitle: String = ""
+    var musicArtist: String = ""
+    var musicPlaying: Boolean = false
     var onMusicPassthroughRequest: ((String) -> Unit)? = null
 
     // Telemetry
@@ -277,6 +315,7 @@ object WatchHubEngine {
     var lastLat = 0.0
     var lastLon = 0.0
     var hasLocationFix = false
+    private var navLastUpdateMs = 0L
 
     // Event Logs
     val logs = mutableListOf<String>()
@@ -288,7 +327,7 @@ object WatchHubEngine {
     fun init(context: Context) {
         if (prefs != null) return
         prefs = context.applicationContext.getSharedPreferences("watch5_hub_prefs", Context.MODE_PRIVATE)
-        pcUrl = prefs?.getString("pc_url", "http://10.11.4.179:3456") ?: "http://10.11.4.179:3456"
+        pcUrl = prefs?.getString("pc_url", "http://192.168.1.100:3456") ?: "http://192.168.1.100:3456"
         watchModel = WatchDeviceModel.fromId(prefs?.getString("watch_model", "rw5a"))
         geminiApiKey = prefs?.getString("gemini_key", "") ?: ""
         geminiModel = prefs?.getString("gemini_model", "gemini-helium")?.ifBlank { "gemini-helium" } ?: "gemini-helium"
@@ -307,6 +346,9 @@ object WatchHubEngine {
         loadCounters()
         loadWebhooks()
         loadReminders()
+        loadBatteryAlertPrefs()
+        loadTimetable()
+        loadTeleprompter()
         nextMathQuestion()
     }
 
@@ -411,7 +453,7 @@ object WatchHubEngine {
             }
             val body = JSONObject()
                 .put("topic", topic)
-                .put("title", title.take(90).ifBlank { "Watch5 Thông báo" })
+                .put("title", title.take(90).ifBlank { "Redmi Watch Hub" })
                 .put("message", message.take(500).ifBlank { title })
                 .put("priority", prioNum)
                 .put("tags", JSONArray(tags.split(",").map { it.trim() }.filter { it.isNotEmpty() }))
@@ -467,7 +509,7 @@ object WatchHubEngine {
             feedSource = "Chua co Key"
             feedPages = mutableListOf(FeedPage("Chua nhap Gemini Key", "Vao Cai dat nhap API Key"))
             feedPageIdx = 0
-            pushWatchAlert("Chưa nhập Gemini Key", "Mở Watch5 Hub -> Cài đặt để nhập Gemini API Key.", "default", "warning")
+            pushWatchAlert("Chưa nhập Gemini Key", "Mở Redmi Watch Hub -> Cài đặt để nhập Gemini API Key.", "default", "warning")
             notifyChanged()
             return
         }
@@ -678,6 +720,7 @@ object WatchHubEngine {
             WatchMode.WEBHOOK -> handleWebhook(btn)
             WatchMode.NAVIGATION -> handleNavigation(btn)
             WatchMode.MUSIC_PASS -> handleMusicPassthrough(btn)
+            WatchMode.TELEPROMPTER -> handleTeleprompter(btn)
         }
     }
 
@@ -689,6 +732,18 @@ object WatchHubEngine {
         }
         onMusicPassthroughRequest?.invoke(btn)
         addLog("Nhac dien thoai -> $musicLastAction")
+        notifyChanged()
+    }
+
+    fun onMusicMetadataUpdate(title: String, artist: String, playing: Boolean) {
+        val changed = title != musicTitle || artist != musicArtist
+        musicTitle = title
+        musicArtist = artist
+        musicPlaying = playing
+        if (changed && title.isNotBlank()) {
+            pushWatchAlert("🎵 Đang phát: $title", artist, "default", "musical_note")
+            addLog("Nhac doi bai: $title — $artist")
+        }
         notifyChanged()
     }
 
@@ -778,6 +833,10 @@ object WatchHubEngine {
             }
             WatchMode.MUSIC_PASS ->
                 "🎵 Chế độ: Nhạc điện thoại (Gốc)" to "Điều khiển trực tiếp Spotify / YouTube Music / Zing MP3.\n⏮ Bài trước | ⏯ Phát/Dừng | ⏭ Bài tiếp\n(Bấm 4 lần ⏯ để quay về Menu)"
+            WatchMode.TELEPROMPTER -> {
+                val cue = teleprompterCues.getOrNull(teleprompterIdx) ?: "Chưa có kịch bản"
+                "🎤 Chế độ: Nhắc ý Thuyết trình (${teleprompterIdx + 1}/${teleprompterCues.size.coerceAtLeast(1)})" to "$cue\n⏮ Ý trước | ⏯ Đọc đầy đủ qua ntfy | ⏭ Ý tiếp${if (teleprompterSyncPcSlide) " (+Slide PC)" else ""}"
+            }
         }
         pushWatchAlert(title, msg, "default", "watch")
     }
@@ -958,10 +1017,23 @@ object WatchHubEngine {
             }
 
             WatchMode.MUSIC_PASS -> {
+                val status = if (musicPlaying) "▶ Đang phát" else "⏸ Tạm dừng"
+                val title = if (musicTitle.isNotBlank()) musicTitle else "Chưa có nhạc đang phát"
+                val sub = if (musicArtist.isNotBlank()) "$status • $musicArtist" else status
                 WatchDisplay(
-                    "NHAC DIEN THOAI (GOC)",
-                    toWatchText("<<Truoc ||Play/Pause >>Tiep (4x||=Menu)").take(54),
+                    toWatchText(title).take(54),
+                    toWatchText("$sub | ⏮ Truoc ||⏯ PlayPause ||⏭ Tiep").take(54),
                     "NHAC DT"
+                )
+            }
+
+            WatchMode.TELEPROMPTER -> {
+                val total = teleprompterCues.size.coerceAtLeast(1)
+                val cue = teleprompterCues.getOrNull(teleprompterIdx) ?: "Chua co dan y thuyet trinh"
+                WatchDisplay(
+                    toWatchText("[${teleprompterIdx + 1}/$total] $cue").take(54),
+                    toWatchText(if (teleprompterSyncPcSlide) "<<Truoc ||DocNtfy >>Tiep+Slide" else "<<Truoc ||DocNtfy >>Tiep").take(54),
+                    "PROMPTER"
                 )
             }
         }
@@ -1378,7 +1450,10 @@ object WatchHubEngine {
             changed = true
         }
         tickCounter = (tickCounter + 1) % 15
-        if (tickCounter == 0) checkLocalReminders()
+        if (tickCounter == 0) {
+            checkLocalReminders()
+            checkTimetableDue()
+        }
         if (changed) notifyChanged()
     }
 
@@ -1705,6 +1780,13 @@ object WatchHubEngine {
                 }
             }
             notifyChanged()
+
+            // Cập nhật chỉ đường định kỳ (tag cố định -> ntfy cập nhật thay vì spam)
+            val now = System.currentTimeMillis()
+            if (now - navLastUpdateMs >= 15_000 && dist > 165) {
+                navLastUpdateMs = now
+                pushWatchAlert("🧭 $navStatus", "Còn ${dist}m, ${step.instruction} ($navDestination)", "default", "nav_update")
+            }
         }
     }
 
@@ -2068,6 +2150,297 @@ object WatchHubEngine {
     fun formatMMSS(sec: Int): String {
         val s = max(0, sec)
         return String.format(Locale.US, "%02d:%02d", s / 60, s % 60)
+    }
+
+    // ------------------------------------------------------------------
+    // 14. Teleprompter (Presentation Cues + Optional PC Slide Sync)
+    // ------------------------------------------------------------------
+    private fun loadTeleprompter() {
+        val raw = prefs?.getString("teleprompter_cues", null)
+        if (!raw.isNullOrBlank()) {
+            val lines = raw.split("\n").map { it.trim() }.filter { it.isNotEmpty() }
+            if (lines.isNotEmpty()) {
+                teleprompterCues.clear()
+                teleprompterCues.addAll(lines)
+            }
+        }
+        teleprompterSyncPcSlide = prefs?.getBoolean("teleprompter_sync_pc", true) ?: true
+        teleprompterIdx = teleprompterIdx.coerceIn(0, (teleprompterCues.size - 1).coerceAtLeast(0))
+    }
+
+    fun saveTeleprompter(scriptText: String, syncPcSlide: Boolean) {
+        val lines = scriptText.split("\n").map { it.trim() }.filter { it.isNotEmpty() }
+        if (lines.isNotEmpty()) {
+            teleprompterCues.clear()
+            teleprompterCues.addAll(lines)
+        }
+        teleprompterSyncPcSlide = syncPcSlide
+        teleprompterIdx = 0
+        prefs?.edit()
+            ?.putString("teleprompter_cues", teleprompterCues.joinToString("\n"))
+            ?.putBoolean("teleprompter_sync_pc", syncPcSlide)
+            ?.apply()
+        addLog("Da luu ${teleprompterCues.size} y thuyet trinh (syncPC=$syncPcSlide)")
+        notifyChanged()
+    }
+
+    private fun handleTeleprompter(btn: String) {
+        if (teleprompterCues.isEmpty()) return
+        when (btn) {
+            "prev" -> {
+                teleprompterIdx = if (teleprompterIdx > 0) teleprompterIdx - 1 else teleprompterCues.lastIndex
+                if (teleprompterSyncPcSlide && pcConnected) handlePcRemote("prev")
+                val cue = teleprompterCues[teleprompterIdx]
+                pushWatchAlert("🎤 Ý ${teleprompterIdx + 1}/${teleprompterCues.size}", cue, "default", "microphone")
+            }
+            "next" -> {
+                teleprompterIdx = (teleprompterIdx + 1) % teleprompterCues.size
+                if (teleprompterSyncPcSlide && pcConnected) handlePcRemote("next")
+                val cue = teleprompterCues[teleprompterIdx]
+                pushWatchAlert("🎤 Ý ${teleprompterIdx + 1}/${teleprompterCues.size}", cue, "default", "microphone")
+            }
+            "center" -> {
+                val cue = teleprompterCues[teleprompterIdx]
+                pushWatchAlert("🎤 Nhắc ý ${teleprompterIdx + 1}/${teleprompterCues.size}", cue, "high", "memo")
+            }
+        }
+        notifyChanged()
+    }
+
+    // ------------------------------------------------------------------
+    // 15. Phone Battery Full / Low Alert via ntfy
+    // ------------------------------------------------------------------
+    private fun loadBatteryAlertPrefs() {
+        val p = prefs ?: return
+        batteryAlertEnabled = p.getBoolean("bat_alert_en", true)
+        batteryHighPct = p.getInt("bat_alert_high", 90).coerceIn(70, 100)
+        batteryLowPct = p.getInt("bat_alert_low", 15).coerceIn(5, 35)
+    }
+
+    fun saveBatteryAlertPrefs(enabled: Boolean, highPct: Int, lowPct: Int) {
+        batteryAlertEnabled = enabled
+        batteryHighPct = highPct.coerceIn(70, 100)
+        batteryLowPct = lowPct.coerceIn(5, 35)
+        batteryHighNotified = false
+        batteryLowNotified = false
+        prefs?.edit()
+            ?.putBoolean("bat_alert_en", batteryAlertEnabled)
+            ?.putInt("bat_alert_high", batteryHighPct)
+            ?.putInt("bat_alert_low", batteryLowPct)
+            ?.apply()
+        addLog("Canh bao pin: ${if (enabled) "BAT" else "TAT"} (Day>=$batteryHighPct%, Yeu<=$batteryLowPct%)")
+        notifyChanged()
+    }
+
+    fun onPhoneBatteryUpdate(pct: Int, isCharging: Boolean) {
+        if (pct < 0) return
+        phoneBatteryPct = pct
+        phoneCharging = isCharging
+        if (!batteryAlertEnabled) return
+
+        // Reset hysteresis flags when leaving alert zone
+        if (!isCharging || pct <= batteryHighPct - 5) batteryHighNotified = false
+        if (isCharging || pct >= batteryLowPct + 5) batteryLowNotified = false
+
+        if (isCharging && pct >= batteryHighPct && !batteryHighNotified) {
+            batteryHighNotified = true
+            pushWatchAlert(
+                "🔋 Pin điện thoại đã đạt $pct%",
+                "Có thể rút sạc ngay để bảo vệ tuổi thọ pin nhé!",
+                "high",
+                "battery"
+            )
+            addLog("Bao pin day $pct% -> ntfy")
+        } else if (!isCharging && pct <= batteryLowPct && !batteryLowNotified) {
+            batteryLowNotified = true
+            pushWatchAlert(
+                "🪫 Pin điện thoại yếu ($pct%)",
+                "Nhớ cắm sạc sớm để giữ kết nối Redmi Watch Hub liên tục!",
+                "high",
+                "warning"
+            )
+            addLog("Bao pin yeu $pct% -> ntfy")
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // 16. Smart Class Timetable (Weekly Schedule + .ICS Calendar Import)
+    // ------------------------------------------------------------------
+    fun dayOfWeekLabel(dow: Int): String = when (dow) {
+        2 -> "T2"; 3 -> "T3"; 4 -> "T4"; 5 -> "T5"; 6 -> "T6"; 7 -> "T7"; else -> "CN"
+    }
+
+    private fun loadTimetable() {
+        timetable.clear()
+        val raw = prefs?.getString("timetable_json", null) ?: return
+        try {
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                timetable.add(
+                    TimetableEntry(
+                        id = o.optString("id", "tt_$i"),
+                        dayOfWeek = o.optInt("dow", 2),
+                        hour = o.optInt("h", 7),
+                        minute = o.optInt("m", 30),
+                        subject = o.optString("subject", ""),
+                        room = o.optString("room", ""),
+                        leadMinutes = o.optInt("lead", 10),
+                        enabled = o.optBoolean("enabled", true),
+                        lastFiredDate = o.optString("lastFired", "")
+                    )
+                )
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun saveTimetable() {
+        val arr = JSONArray()
+        timetable.forEach { e ->
+            arr.put(JSONObject().apply {
+                put("id", e.id)
+                put("dow", e.dayOfWeek)
+                put("h", e.hour)
+                put("m", e.minute)
+                put("subject", e.subject)
+                put("room", e.room)
+                put("lead", e.leadMinutes)
+                put("enabled", e.enabled)
+                put("lastFired", e.lastFiredDate)
+            })
+        }
+        prefs?.edit()?.putString("timetable_json", arr.toString())?.apply()
+    }
+
+    fun addTimetableEntry(dayOfWeek: Int, hour: Int, minute: Int, subject: String, room: String, leadMin: Int = 10) {
+        val entry = TimetableEntry(
+            id = "tt_${System.currentTimeMillis()}_${Random.nextInt(100, 999)}",
+            dayOfWeek = dayOfWeek.coerceIn(2, 8),
+            hour = hour.coerceIn(0, 23),
+            minute = minute.coerceIn(0, 59),
+            subject = subject.trim().ifBlank { "Môn học" },
+            room = room.trim(),
+            leadMinutes = leadMin.coerceIn(0, 60)
+        )
+        timetable.add(entry)
+        timetable.sortWith(compareBy<TimetableEntry> { it.dayOfWeek }.thenBy { it.hour * 60 + it.minute })
+        saveTimetable()
+        addLog("Them TKB: ${dayOfWeekLabel(entry.dayOfWeek)} ${String.format(Locale.US, "%02d:%02d", entry.hour, entry.minute)} ${entry.subject}")
+        notifyChanged()
+    }
+
+    fun deleteTimetableEntry(id: String) {
+        timetable.removeAll { it.id == id }
+        saveTimetable()
+        notifyChanged()
+    }
+
+    /**
+     * Parses standard iCalendar (.ics) events from Google Calendar / University portals
+     * and adds weekly class entries automatically!
+     */
+    fun importIcsTimetable(icsContent: String): Int {
+        // Unfold RFC 5545 folded lines
+        val unfolded = icsContent.replace("\r\n ", "").replace("\n ", "").replace("\r\n\t", "").replace("\n\t", "")
+        val events = unfolded.split("BEGIN:VEVENT")
+        var added = 0
+        val seenKeys = HashSet<String>()
+        timetable.forEach { seenKeys.add("${it.dayOfWeek}_${it.hour}_${it.minute}_${it.subject}") }
+
+        val cal = java.util.Calendar.getInstance()
+        for (idx in 1 until events.size) {
+            val block = events[idx].substringBefore("END:VEVENT")
+            var summary = ""
+            var location = ""
+            var dtStart = ""
+            var byDay = ""
+            for (rawLine in block.lines()) {
+                val line = rawLine.trim()
+                when {
+                    line.startsWith("SUMMARY", true) -> summary = line.substringAfter(":").trim()
+                    line.startsWith("LOCATION", true) -> location = line.substringAfter(":").trim()
+                    line.startsWith("DTSTART", true) -> dtStart = line.substringAfter(":").trim()
+                    line.startsWith("RRULE", true) -> {
+                        val m = Regex("BYDAY=([A-Z,]+)").find(line)
+                        if (m != null) byDay = m.groupValues[1]
+                    }
+                }
+            }
+            if (summary.isBlank() || dtStart.length < 13) continue
+            val mDt = Regex("(\\d{4})(\\d{2})(\\d{2})T(\\d{2})(\\d{2})").find(dtStart) ?: continue
+            val yr = mDt.groupValues[1].toInt()
+            val mo = mDt.groupValues[2].toInt() - 1
+            val da = mDt.groupValues[3].toInt()
+            val hr = mDt.groupValues[4].toInt()
+            val mn = mDt.groupValues[5].toInt()
+
+            val dows = mutableListOf<Int>()
+            if (byDay.isNotBlank()) {
+                val map = mapOf("MO" to 2, "TU" to 3, "WE" to 4, "TH" to 5, "FR" to 6, "SA" to 7, "SU" to 8)
+                byDay.split(",").forEach { code -> map[code.trim()]?.let { dows.add(it) } }
+            }
+            if (dows.isEmpty()) {
+                cal.set(yr, mo, da)
+                val calDow = cal.get(java.util.Calendar.DAY_OF_WEEK) // Sun=1, Mon=2..Sat=7
+                dows.add(if (calDow == java.util.Calendar.SUNDAY) 8 else calDow)
+            }
+
+            for (dow in dows) {
+                val key = "${dow}_${hr}_${mn}_${summary}"
+                if (seenKeys.add(key)) {
+                    timetable.add(
+                        TimetableEntry(
+                            id = "ics_${System.currentTimeMillis()}_${added}_${dow}",
+                            dayOfWeek = dow,
+                            hour = hr,
+                            minute = mn,
+                            subject = summary.take(48),
+                            room = location.take(28),
+                            leadMinutes = 10
+                        )
+                    )
+                    added++
+                }
+            }
+        }
+        if (added > 0) {
+            timetable.sortWith(compareBy<TimetableEntry> { it.dayOfWeek }.thenBy { it.hour * 60 + it.minute })
+            saveTimetable()
+            addLog("Import ICS thanh cong: +$added buoi hoc")
+            notifyChanged()
+        }
+        return added
+    }
+
+    private fun checkTimetableDue() {
+        if (timetable.isEmpty()) return
+        val cal = java.util.Calendar.getInstance()
+        val calDow = cal.get(java.util.Calendar.DAY_OF_WEEK)
+        val todayDow = if (calDow == java.util.Calendar.SUNDAY) 8 else calDow
+        val nowMin = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE)
+        val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(cal.time)
+        var dirty = false
+
+        for (e in timetable) {
+            if (!e.enabled || e.dayOfWeek != todayDow || e.lastFiredDate == todayStr) continue
+            val classMin = e.hour * 60 + e.minute
+            val triggerMin = (classMin - e.leadMinutes).coerceAtLeast(0)
+            if (nowMin in triggerMin..classMin) {
+                e.lastFiredDate = todayStr
+                dirty = true
+                val timeTxt = String.format(Locale.US, "%02d:%02d", e.hour, e.minute)
+                val roomTxt = if (e.room.isNotBlank()) " • Phòng ${e.room}" else ""
+                val leadTxt = if (e.leadMinutes > 0) "${e.leadMinutes} phút nữa" else "Đến giờ vào lớp"
+                pushWatchAlert(
+                    "📚 $leadTxt: ${e.subject}",
+                    "Bắt đầu lúc $timeTxt (${dayOfWeekLabel(e.dayOfWeek)})$roomTxt",
+                    "high",
+                    "books"
+                )
+                addLog("Nhac TKB: ${e.subject} ($timeTxt$roomTxt)")
+            }
+        }
+        if (dirty) saveTimetable()
     }
 
     // ------------------------------------------------------------------

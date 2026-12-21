@@ -29,7 +29,7 @@ class Watch5TileService : TileService() {
     private fun updateTile() {
         val tile = qsTile ?: return
         tile.state = if (WatchHubEngine.isServiceRunning) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-        tile.label = "Watch5 Hub"
+        tile.label = "Redmi Watch Hub"
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
             tile.subtitle = if (WatchHubEngine.isServiceRunning) WatchHubEngine.mode.label else "Tat"
         }

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<FaceProject DeviceType="3652">
+    <Screen Title="Watch5LiteCst" Bitmap="preview.png">
+        <Widget Shape="30" Name="Background" X="0" Y="0" Width="410" Height="502" Alpha="255" Visible_Src="0" Bitmap="bg_tpl.png" />
+        <Widget Shape="31" Name="HourHigh" X="24" Y="18" Width="34" Height="46" Alpha="255" Visible_Src="0" Index_Src="1000911" DefaultIndex="0" BitmapList="(0):digit_0.png|(1):digit_1.png|(2):digit_2.png" />
+        <Widget Shape="31" Name="HourLow" X="60" Y="18" Width="34" Height="46" Alpha="255" Visible_Src="0" Index_Src="911" DefaultIndex="0" BitmapList="(0):digit_0.png|(1):digit_1.png|(2):digit_2.png|(3):digit_3.png|(4):digit_4.png|(5):digit_5.png|(6):digit_6.png|(7):digit_7.png|(8):digit_8.png|(9):digit_9.png" />
+        <Widget Shape="31" Name="MinHigh" X="116" Y="18" Width="34" Height="46" Alpha="255" Visible_Src="0" Index_Src="1211" DefaultIndex="0" BitmapList="(0):digit_0.png|(1):digit_1.png|(2):digit_2.png|(3):digit_3.png|(4):digit_4.png|(5):digit_5.png" />
+        <Widget Shape="31" Name="MinLow" X="152" Y="18" Width="34" Height="46" Alpha="255" Visible_Src="0" Index_Src="1111" DefaultIndex="0" BitmapList="(0):digit_0.png|(1):digit_1.png|(2):digit_2.png|(3):digit_3.png|(4):digit_4.png|(5):digit_5.png|(6):digit_6.png|(7):digit_7.png|(8):digit_8.png|(9):digit_9.png" />
+        <Widget Shape="32" Name="BatteryNum" X="336" Y="30" Width="48" Height="20" Alpha="255" Digits="3" Alignment="0" Spacing="0" Blanking="1" Visible_Src="0" Value_Src="841" BitmapList="sdigit_0.png|sdigit_1.png|sdigit_2.png|sdigit_3.png|sdigit_4.png|sdigit_5.png|sdigit_6.png|sdigit_7.png|sdigit_8.png|sdigit_9.png|sdigit_dash.png" />
+    </Screen>
+</FaceProject>

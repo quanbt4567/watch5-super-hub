@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<FaceProject DeviceType="12">
+    <Screen Title="CyberDragonW3A" Bitmap="preview.png">
+        <Widget Shape="30" Name="Background" X="0" Y="0" Width="240" Height="280" Alpha="255" Visible_Src="0" Bitmap="bg_main.png" />
+
+        <Widget Shape="32" Name="101" X="39" Y="14" Width="24" Height="12" Alpha="255" Digits="3" Alignment="0" Spacing="0" Blanking="1" Visible_Src="0" Value_Src="841" BitmapList="sdigit_0.png|sdigit_1.png|sdigit_2.png|sdigit_3.png|sdigit_4.png|sdigit_5.png|sdigit_6.png|sdigit_7.png|sdigit_8.png|sdigit_9.png|sdigit_dash.png" />
+        <Widget Shape="32" Name="102" X="106" Y="14" Width="32" Height="12" Alpha="255" Digits="4" Alignment="0" Spacing="0" Blanking="1" Visible_Src="0" Value_Src="823" BitmapList="sdigit_0.png|sdigit_1.png|sdigit_2.png|sdigit_3.png|sdigit_4.png|sdigit_5.png|sdigit_6.png|sdigit_7.png|sdigit_8.png|sdigit_9.png|sdigit_dash.png" />
+        <Widget Shape="32" Name="103" X="179" Y="14" Width="24" Height="12" Alpha="255" Digits="3" Alignment="0" Spacing="0" Blanking="1" Visible_Src="0" Value_Src="822" BitmapList="sdigit_0.png|sdigit_1.png|sdigit_2.png|sdigit_3.png|sdigit_4.png|sdigit_5.png|sdigit_6.png|sdigit_7.png|sdigit_8.png|sdigit_9.png|sdigit_dash.png" />
+
+        <Widget Shape="31" Name="104" X="50" Y="30" Width="28" Height="40" Alpha="255" Visible_Src="0" Index_Src="1000911" DefaultIndex="0" BitmapList="(0):digit_0.png|(1):digit_1.png|(2):digit_2.png" />
+        <Widget Shape="31" Name="105" X="81" Y="30" Width="28" Height="40" Alpha="255" Visible_Src="0" Index_Src="911" DefaultIndex="0" BitmapList="(0):digit_0.png|(1):digit_1.png|(2):digit_2.png|(3):digit_3.png|(4):digit_4.png|(5):digit_5.png|(6):digit_6.png|(7):digit_7.png|(8):digit_8.png|(9):digit_9.png" />
+        <Widget Shape="31" Name="107" X="131" Y="30" Width="28" Height="40" Alpha="255" Visible_Src="0" Index_Src="1211" DefaultIndex="0" BitmapList="(0):digit_0.png|(1):digit_1.png|(2):digit_2.png|(3):digit_3.png|(4):digit_4.png|(5):digit_5.png" />
+        <Widget Shape="31" Name="108" X="162" Y="30" Width="28" Height="40" Alpha="255" Visible_Src="0" Index_Src="1111" DefaultIndex="0" BitmapList="(0):digit_0.png|(1):digit_1.png|(2):digit_2.png|(3):digit_3.png|(4):digit_4.png|(5):digit_5.png|(6):digit_6.png|(7):digit_7.png|(8):digit_8.png|(9):digit_9.png" />
+
+        <Widget Shape="31" Name="109" X="34" Y="80" Width="22" Height="12" Alpha="255" Visible_Src="0" Index_Src="2012" DefaultIndex="1" BitmapList="(0):week_0.png|(1):week_1.png|(2):week_2.png|(3):week_3.png|(4):week_4.png|(5):week_5.png|(6):week_6.png" />
+        <Widget Shape="32" Name="110" X="68" Y="80" Width="16" Height="12" Alpha="255" Digits="2" Alignment="0" Spacing="0" Blanking="1" Visible_Src="0" Value_Src="1812" BitmapList="sdigit_0.png|sdigit_1.png|sdigit_2.png|sdigit_3.png|sdigit_4.png|sdigit_5.png|sdigit_6.png|sdigit_7.png|sdigit_8.png|sdigit_9.png|sdigit_dash.png" />
+        <Widget Shape="32" Name="111" X="95" Y="80" Width="16" Height="12" Alpha="255" Digits="2" Alignment="0" Spacing="0" Blanking="1" Visible_Src="0" Value_Src="1012" BitmapList="sdigit_0.png|sdigit_1.png|sdigit_2.png|sdigit_3.png|sdigit_4.png|sdigit_5.png|sdigit_6.png|sdigit_7.png|sdigit_8.png|sdigit_9.png|sdigit_dash.png" />
+        <Widget Shape="32" Name="112" X="185" Y="80" Width="24" Height="12" Alpha="255" Digits="3" Alignment="0" Spacing="0" Blanking="1" Visible_Src="4" Value_Src="2031" BitmapList="sdigit_0.png|sdigit_1.png|sdigit_2.png|sdigit_3.png|sdigit_4.png|sdigit_5.png|sdigit_6.png|sdigit_7.png|sdigit_8.png|sdigit_9.png|sdigit_dash.png" />
+
+        <Widget Shape="31" Name="113" X="72" Y="106" Width="96" Height="96" Alpha="255" Visible_Src="0" Index_Src="1021" DefaultIndex="0" BitmapList="(0):pet_stage_0_egg.png|(25):pet_stage_1_baby.png|(50):pet_stage_2_drake.png|(75):pet_stage_3_wyvern.png|(100):pet_stage_4_apex.png" />
+        <Widget Shape="32" Name="114" X="114" Y="210" Width="40" Height="12" Alpha="255" Digits="5" Alignment="0" Spacing="0" Blanking="1" Visible_Src="0" Value_Src="821" BitmapList="sdigit_0.png|sdigit_1.png|sdigit_2.png|sdigit_3.png|sdigit_4.png|sdigit_5.png|sdigit_6.png|sdigit_7.png|sdigit_8.png|sdigit_9.png|sdigit_dash.png" />
+    </Screen>
+</FaceProject>
