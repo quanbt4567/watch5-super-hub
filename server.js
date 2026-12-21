@@ -545,11 +545,12 @@ async function fetchLiveFeed(type, city = 'Ho Chi Minh') {
   return { ok: false, source: type, pages: [{ title: 'Nguon tin khong hop le', artist: type }] };
 }
 
-async function askGeminiForWatch(prompt, apiKey) {
+async function askGeminiForWatch(prompt, apiKey, modelName) {
   const key = apiKey || process.env.GEMINI_API_KEY || '';
+  const model = (modelName || process.env.GEMINI_MODEL || 'gemini-helium').trim();
   if (!key) return { ok: false, pages: [{ title: 'Chua co GEMINI_API_KEY', artist: 'Nhap key o tab AI hoac dung Feed' }] };
   try {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`;
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
     const resp = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -903,7 +904,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && pathname === '/api/ai') {
     try {
       const body = await readJsonBody(req);
-      return sendJson(res, 200, await askGeminiForWatch(String(body.prompt || ''), String(body.apiKey || '')));
+      return sendJson(res, 200, await askGeminiForWatch(String(body.prompt || ''), String(body.apiKey || ''), String(body.model || '')));
     } catch (err) { return sendJson(res, 400, { ok: false, error: err.message }); }
   }
 

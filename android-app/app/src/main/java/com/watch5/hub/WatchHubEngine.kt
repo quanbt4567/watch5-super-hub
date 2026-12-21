@@ -64,6 +64,7 @@ object WatchHubEngine {
     var pcHostname: String = "--"
     var pcUrl: String = "http://10.11.4.179:3456"
     var geminiApiKey: String = ""
+    var geminiModel: String = "gemini-helium"
     var asciiSafe: Boolean = true
     var comboMenuEnabled: Boolean = true
     var fcPrevFlips: Boolean = false
@@ -200,6 +201,7 @@ object WatchHubEngine {
         prefs = context.applicationContext.getSharedPreferences("watch5_hub_prefs", Context.MODE_PRIVATE)
         pcUrl = prefs?.getString("pc_url", "http://10.11.4.179:3456") ?: "http://10.11.4.179:3456"
         geminiApiKey = prefs?.getString("gemini_key", "") ?: ""
+        geminiModel = prefs?.getString("gemini_model", "gemini-helium")?.ifBlank { "gemini-helium" } ?: "gemini-helium"
         asciiSafe = prefs?.getBoolean("ascii_safe", true) ?: true
         comboMenuEnabled = prefs?.getBoolean("combo_menu", true) ?: true
         fcPrevFlips = prefs?.getBoolean("fc_prev_flips", false) ?: false
@@ -232,6 +234,13 @@ object WatchHubEngine {
         geminiApiKey = key.trim()
         prefs?.edit()?.putString("gemini_key", geminiApiKey)?.apply()
         addLog("Da luu Gemini API Key (chay 4G doc lap)")
+        notifyChanged()
+    }
+
+    fun saveGeminiModel(model: String) {
+        geminiModel = model.trim().ifBlank { "gemini-helium" }
+        prefs?.edit()?.putString("gemini_model", geminiModel)?.apply()
+        addLog("Da doi Gemini model -> $geminiModel")
         notifyChanged()
     }
 
@@ -270,13 +279,14 @@ object WatchHubEngine {
             notifyChanged()
             return
         }
-        feedSource = "Gemini 4G"
-        feedPages = mutableListOf(FeedPage("Dang hoi Gemini AI...", prompt.take(44)))
+        feedSource = "Gemini ($geminiModel)"
+        feedPages = mutableListOf(FeedPage("Dang hoi $geminiModel...", prompt.take(44)))
         feedPageIdx = 0
         notifyChanged()
         scope.launch {
             try {
-                val url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${URLEncoder.encode(key, "UTF-8")}"
+                val modelId = geminiModel.ifBlank { "gemini-helium" }
+                val url = "https://generativelanguage.googleapis.com/v1beta/models/${URLEncoder.encode(modelId, "UTF-8")}:generateContent?key=${URLEncoder.encode(key, "UTF-8")}"
                 val payload = JSONObject().put(
                     "contents",
                     JSONArray().put(

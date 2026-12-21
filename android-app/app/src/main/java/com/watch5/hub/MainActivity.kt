@@ -130,6 +130,7 @@ class MainActivity : AppCompatActivity() {
         b.tvAppVersion.text = "v$ver"
         b.etPcUrl.setText(WatchHubEngine.pcUrl)
         b.etGeminiKey.setText(WatchHubEngine.geminiApiKey)
+        b.etGeminiModel.setText(WatchHubEngine.geminiModel)
         b.swAsciiSafe.isChecked = WatchHubEngine.asciiSafe
         b.swComboMenu.isChecked = WatchHubEngine.comboMenuEnabled
         b.swFc2Btn.isChecked = WatchHubEngine.fcPrevFlips
@@ -201,6 +202,7 @@ class MainActivity : AppCompatActivity() {
         b.btnSaveSettings.setOnClickListener {
             WatchHubEngine.saveSettings(b.etPcUrl.text.toString(), b.swAsciiSafe.isChecked, b.swComboMenu.isChecked)
             WatchHubEngine.saveGeminiKey(b.etGeminiKey.text.toString())
+            WatchHubEngine.saveGeminiModel(b.etGeminiModel.text.toString())
             if (WatchHubEngine.isServiceRunning) {
                 val i = Intent(this, Watch5BridgeService::class.java).apply { action = Watch5BridgeService.ACTION_RECONNECT_SSE }
                 ContextCompat.startForegroundService(this, i)
