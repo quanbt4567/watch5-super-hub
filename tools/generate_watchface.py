@@ -205,18 +205,19 @@ def build_background():
 
     # Top Pro Max Clock + Date + Status Box (18, 12, 284, 118)
     bg.rect(18, 12, 284, 118, (11, 17, 27, 255))
-    bg.border_rect(18, 12, 284, 118, (34, 197, 94, 255), thickness=2)
+    bg.border_rect(18, 12, 284, 118, (16, 185, 129, 255), thickness=2)
     draw_text(bg, "BAT", 26, 20, 2, (134, 239, 172, 255))
     draw_text(bg, "BPM", 204, 20, 2, (252, 165, 165, 255))
-    # Date separator & Temp C label on sub-row y=106
+    # Date separator & Temp degree + C label on sub-row y=106
     draw_text(bg, "/", 142, 106, 2, (148, 163, 184, 255))
-    draw_text(bg, "C", 272, 106, 2, (56, 189, 248, 255))
+    bg.border_rect(266, 105, 5, 5, (56, 189, 248, 255), thickness=1)
+    draw_text(bg, "C", 274, 106, 2, (56, 189, 248, 255))
 
     # Center Evolution Arena (18, 136, 284, 170)
     bg.rect(18, 136, 284, 170, (9, 14, 22, 255))
     bg.border_rect(18, 136, 284, 170, (56, 189, 248, 255), thickness=2)
-    bg.rect(68, 272, 184, 6, (30, 41, 59, 255))
-    draw_text(bg, "STEP", 76, 284, 2, (253, 224, 71, 255))
+    bg.rect(64, 271, 192, 8, (24, 34, 52, 255))
+    draw_text(bg, "STEP", 76, 285, 2, (253, 224, 71, 255))
 
     # Bottom 3 Pro Max Tap Zones (y=314..368)
     bg.rect(18, 314, 88, 54, (14, 23, 36, 255))
@@ -296,7 +297,7 @@ def main():
     Canvas(96, 28, bg=(0, 0, 0, 1)).save(os.path.join(IMAGES_DIR, "tap_spo2.png"))
     Canvas(128, 128, bg=(0, 0, 0, 1)).save(os.path.join(IMAGES_DIR, "tap_pet_music.png"))
 
-    # 8. 4-frame Cyber Energy Pulse Bar (148x6)
+    # 8. 4-frame Cyber Energy Pulse Bar (192x8) - crisp & unmistakable
     pulse_colors = [
         (56, 189, 248, 255),
         (34, 197, 94, 255),
@@ -304,11 +305,11 @@ def main():
         (250, 204, 21, 255),
     ]
     for fi, col in enumerate(pulse_colors):
-        fc = Canvas(148, 6, bg=(0, 0, 0, 0))
-        seg_w = 34 + fi * 28
-        ox = (148 - seg_w) // 2
-        fc.rect(ox, 1, seg_w, 4, col)
-        fc.rect(0, 2, 148, 2, (col[0], col[1], col[2], 120))
+        fc = Canvas(192, 8, bg=(18, 26, 42, 255))
+        seg_w = 44 + fi * 38
+        ox = (192 - seg_w) // 2
+        fc.rect(ox, 1, seg_w, 6, col)
+        fc.rect(4, 3, 184, 2, (col[0], col[1], col[2], 150))
         fc.save(os.path.join(IMAGES_DIR, f"pulse_{fi}.png"))
 
     # 9. Picker Preview + 5-Stage Web Preview Strip
@@ -354,7 +355,7 @@ def main():
 
     fprj_xml = f'''<?xml version="1.0" encoding="UTF-8" ?>
 <FaceProject DeviceType="3651">
-    <Screen Title="CyberDragonProMax" Bitmap="preview.png">
+    <Screen Title="CyberDragonV2" Bitmap="preview.png">
         <Widget Shape="30" Name="Background" X="0" Y="0" Width="320" Height="385" Alpha="255" Visible_Src="0" Bitmap="bg_320x385.png" />
 
         <!-- Top Status: Battery % (841), BT Status (2041), Heart Rate (822) -->
@@ -373,16 +374,16 @@ def main():
         <Widget Shape="31" Name="WeekVN" X="56" Y="104" Width="36" Height="18" Alpha="255" Visible_Src="0" Index_Src="2012" DefaultIndex="1" BitmapList="{week_list}" />
         <Widget Shape="32" Name="DayNum" X="110" Y="104" Width="28" Height="18" Alpha="255" Digits="2" Alignment="2" Spacing="0" Blanking="0" Visible_Src="0" Value_Src="1812" BitmapList="{sdigits_list}" />
         <Widget Shape="32" Name="MonthNum" X="156" Y="104" Width="28" Height="18" Alpha="255" Digits="2" Alignment="2" Spacing="0" Blanking="0" Visible_Src="0" Value_Src="1012" BitmapList="{sdigits_list}" />
-        <Widget Shape="32" Name="TempNum" X="226" Y="104" Width="42" Height="18" Alpha="255" Digits="3" Alignment="2" Spacing="0" Blanking="1" Visible_Src="0" Value_Src="2031" BitmapList="{sdigits_list}" />
+        <Widget Shape="32" Name="TempNum" X="220" Y="104" Width="42" Height="18" Alpha="255" Digits="3" Alignment="2" Spacing="0" Blanking="1" Visible_Src="0" Value_Src="2031" BitmapList="{sdigits_list}" />
 
         <!-- 5-Stage Cyber Dragon Evolution by Step Goal % (1021) -->
         <Widget Shape="31" Name="CyberDragonPet" X="96" Y="142" Width="128" Height="128" Alpha="255" Visible_Src="0" Index_Src="1021" DefaultIndex="0" BitmapList="(0):pet_stage_0_egg.png|(25):pet_stage_1_baby.png|(50):pet_stage_2_drake.png|(75):pet_stage_3_wyvern.png|(100):pet_stage_4_apex.png" />
 
         <!-- Animated Cyber Energy Pulse Bar under Dragon -->
-        <Widget Shape="31" Name="anim_[0@350]_RGBA" X="86" Y="272" Width="148" Height="6" Alpha="255" Visible_Src="0" Index_Src="0" DefaultIndex="0" BitmapList="(0):pulse_0.png|(1):pulse_1.png|(2):pulse_2.png|(3):pulse_3.png" />
+        <Widget Shape="31" Name="anim_[0@350]_RGBA" X="64" Y="271" Width="192" Height="8" Alpha="255" Visible_Src="0" Index_Src="0" DefaultIndex="0" BitmapList="(0):pulse_0.png|(1):pulse_1.png|(2):pulse_2.png|(3):pulse_3.png" />
 
         <!-- Live Step Count (821) -->
-        <Widget Shape="32" Name="StepsNum" X="140" Y="282" Width="70" Height="18" Alpha="255" Digits="5" Alignment="0" Spacing="0" Blanking="1" Visible_Src="0" Value_Src="821" BitmapList="{sdigits_list}" />
+        <Widget Shape="32" Name="StepsNum" X="140" Y="283" Width="70" Height="18" Alpha="255" Digits="5" Alignment="0" Spacing="0" Blanking="1" Visible_Src="0" Value_Src="821" BitmapList="{sdigits_list}" />
 
         <!-- 6 Interactive Tap Zones (_RGBA) -->
         <Widget Shape="30" Name="btn_[alarm]_RGBA" X="22" Y="14" Width="96" Height="28" Alpha="255" Visible_Src="0" Bitmap="tap_alarm.png" />
@@ -400,14 +401,22 @@ def main():
 
     out_bin = os.path.join(OUT_DIR, "CyberDragonProMax_v2.bin")
     if os.path.exists(COMPILER_EXE):
-        cmd = [COMPILER_EXE, "-b", fprj_path, "output", out_bin, "987654399"]
+        if os.path.exists(out_bin):
+            os.remove(out_bin)
+        cmd = [COMPILER_EXE, "-b", fprj_path, "output", out_bin, "167210088"]
         p = subprocess.Popen(cmd, cwd=os.path.dirname(COMPILER_EXE), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         try:
             p.wait(timeout=18)
         except subprocess.TimeoutExpired:
             p.kill()
         if os.path.exists(out_bin):
-            print(f"PROMAX_BIN_READY: {out_bin} ({os.path.getsize(out_bin)} bytes)")
+            # Patch Watchface ID at offset 0x28 so v2 never collides with v1 (167210065)
+            raw = bytearray(open(out_bin, "rb").read())
+            if raw[0x28:0x28 + 9] == b"167210065":
+                raw[0x28:0x28 + 9] = b"167210088"
+                with open(out_bin, "wb") as f:
+                    f.write(raw)
+            print(f"PROMAX_BIN_READY: {out_bin} ({os.path.getsize(out_bin)} bytes), ID={raw[0x28:0x28+9].decode('ascii')}")
         else:
             print("ERROR: bin not produced")
 
