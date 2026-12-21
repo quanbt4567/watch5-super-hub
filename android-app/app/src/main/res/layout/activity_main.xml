@@ -511,20 +511,42 @@
                 android:paddingTop="6dp"
                 android:paddingBottom="24dp">
 
-                <TextView
-                    android:layout_width="wrap_content"
+                <LinearLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Ứng dụng cổ tay"
-                    android:textColor="@color/text_primary"
-                    android:textSize="18sp"
-                    android:textStyle="bold" />
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="13 Ứng dụng cổ tay"
+                        android:textColor="@color/text_primary"
+                        android:textSize="18sp"
+                        android:textStyle="bold" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnModeGuide"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="36dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:text="Hướng dẫn"
+                        android:textAllCaps="false"
+                        android:textColor="@color/cyan"
+                        android:textSize="12sp"
+                        app:cornerRadius="10dp"
+                        app:strokeColor="@color/cyan" />
+                </LinearLayout>
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="3dp"
                     android:layout_marginBottom="16dp"
-                    android:text="Chọn ứng dụng để hiển thị trực tiếp lên màn hình Nhạc của đồng hồ"
+                    android:text="Chọn ứng dụng để điều khiển qua đồng hồ &amp; nhận phản hồi chữ to qua ntfy"
                     android:textColor="@color/text_muted"
                     android:textSize="12sp" />
 
@@ -826,21 +848,80 @@
                             app:strokeColor="@color/border_bright" />
                     </LinearLayout>
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnAskGemini"
+                    <LinearLayout
                         android:layout_width="match_parent"
-                        android:layout_height="46dp"
+                        android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
-                        android:text="Hỏi Gemini AI &amp; đẩy lên đồng hồ"
-                        android:textAllCaps="false"
-                        android:textColor="#FFFFFF"
-                        android:textStyle="bold"
-                        app:backgroundTint="@color/cobalt"
-                        app:cornerRadius="13dp"
-                        app:icon="@drawable/ic_sparkle"
-                        app:iconGravity="textStart"
-                        app:iconSize="17dp"
-                        app:iconTint="#FFFFFF" />
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnQuickAi1"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="40dp"
+                            android:layout_marginEnd="6dp"
+                            android:layout_weight="1"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:text="AI #1"
+                            android:textAllCaps="false"
+                            android:textColor="@color/accent_bright"
+                            android:textSize="12sp"
+                            app:cornerRadius="11dp"
+                            app:strokeColor="@color/accent" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnQuickAi2"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="40dp"
+                            android:layout_marginStart="6dp"
+                            android:layout_weight="1"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:text="AI #2"
+                            android:textAllCaps="false"
+                            android:textColor="@color/cyan"
+                            android:textSize="12sp"
+                            app:cornerRadius="11dp"
+                            app:strokeColor="@color/cyan" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnAskGemini"
+                            android:layout_width="0dp"
+                            android:layout_height="46dp"
+                            android:layout_marginEnd="8dp"
+                            android:layout_weight="1"
+                            android:text="Hỏi Gemini → ntfy"
+                            android:textAllCaps="false"
+                            android:textColor="#FFFFFF"
+                            android:textStyle="bold"
+                            app:backgroundTint="@color/cobalt"
+                            app:cornerRadius="13dp"
+                            app:icon="@drawable/ic_sparkle"
+                            app:iconGravity="textStart"
+                            app:iconSize="17dp"
+                            app:iconTint="#FFFFFF" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnEditQuickAi"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="46dp"
+                            android:text="Sửa 2 nút"
+                            android:textAllCaps="false"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="12sp"
+                            app:cornerRadius="13dp"
+                            app:strokeColor="@color/border_bright" />
+                    </LinearLayout>
                 </LinearLayout>
             </LinearLayout>
         </ScrollView>
@@ -1016,21 +1097,119 @@
                         android:textColorHint="@color/text_muted"
                         android:textSize="14sp" />
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnSaveSettings"
-                        android:layout_width="match_parent"
-                        android:layout_height="44dp"
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
                         android:layout_marginTop="12dp"
-                        android:text="Lưu cấu hình &amp; kết nối lại"
-                        android:textAllCaps="false"
-                        android:textColor="#041B11"
-                        android:textStyle="bold"
-                        app:backgroundTint="@color/accent"
-                        app:cornerRadius="12dp"
-                        app:icon="@drawable/ic_save"
-                        app:iconGravity="textStart"
-                        app:iconSize="16dp"
-                        app:iconTint="#041B11" />
+                        android:text="Kênh ntfy Topic (gửi AI, Chỉ đường &amp; tác động chữ to có dấu)"
+                        android:textColor="@color/text_muted"
+                        android:textSize="12sp" />
+
+                    <EditText
+                        android:id="@+id/etNtfyTopic"
+                        android:layout_width="match_parent"
+                        android:layout_height="46dp"
+                        android:layout_marginTop="6dp"
+                        android:background="@drawable/bg_well"
+                        android:hint="mq-watch5-..."
+                        android:inputType="text"
+                        android:paddingHorizontal="14dp"
+                        android:textColor="@color/text_primary"
+                        android:textColorHint="@color/text_muted"
+                        android:textSize="14sp" />
+
+                    <com.google.android.material.switchmaterial.SwitchMaterial
+                        android:id="@+id/swNtfyPushAll"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:checked="true"
+                        android:text="Tự động đẩy mọi phản hồi, AI &amp; chỉ đường qua ntfy"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="12.5sp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnSaveSettings"
+                            android:layout_width="0dp"
+                            android:layout_height="44dp"
+                            android:layout_marginEnd="8dp"
+                            android:layout_weight="1"
+                            android:text="Lưu cấu hình"
+                            android:textAllCaps="false"
+                            android:textColor="#041B11"
+                            android:textStyle="bold"
+                            app:backgroundTint="@color/accent"
+                            app:cornerRadius="12dp"
+                            app:icon="@drawable/ic_save"
+                            app:iconGravity="textStart"
+                            app:iconSize="16dp"
+                            app:iconTint="#041B11" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnTestNtfy"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="44dp"
+                            android:text="Test ntfy"
+                            android:textAllCaps="false"
+                            android:textColor="@color/cyan"
+                            android:textSize="12sp"
+                            app:cornerRadius="12dp"
+                            app:strokeColor="@color/cyan" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- Scheduled Reminders Card (Offline + ntfy -> Mi Fitness) -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="Nhắc nhở tự động (ntfy)"
+                            android:textColor="@color/text_primary"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnAddReminder"
+                            android:layout_width="wrap_content"
+                            android:layout_height="36dp"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:text="+ Thêm lịch"
+                            android:textAllCaps="false"
+                            android:textColor="#041B11"
+                            android:textSize="12sp"
+                            android:textStyle="bold"
+                            app:backgroundTint="@color/accent"
+                            app:cornerRadius="10dp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/reminderListContainer"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:orientation="vertical" />
                 </LinearLayout>
 
                 <!-- Watch Behavior Toggles -->
@@ -1065,7 +1244,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:checked="true"
-                        android:text="Bấm nhanh Trái rồi Phải để mở Mini-OS Menu"
+                        android:text="Bấm 4 lần nút giữa ⏯ (hoặc ⏮→⏭) để mở Mini-OS Menu"
                         android:textColor="@color/text_secondary"
                         android:textSize="13sp" />
 

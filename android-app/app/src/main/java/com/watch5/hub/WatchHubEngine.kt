@@ -27,10 +27,37 @@ enum class WatchMode(val label: String, val tag: String) {
     GPS_SPEED("GPS Toc Do", "GPS SPEED"),
     PC_HUD("PC HUD & Slide", "PC HUD"),
     MACRO("Macro Deck PC", "MACRO PC"),
-    AI_FEED("AI & Tin Nhanh", "AI / FEED"),
+    AI_FEED("AI & Tin Nhanh", "AI NTFY"),
     SCORE("Ty So & Gym", "TY SO"),
-    POMODORO("Pomodoro", "POMODORO")
+    POMODORO("Pomodoro", "POMODORO"),
+    SPEED_MATH("Tinh Nhanh", "SPEED MATH"),
+    COUNTER("Bo Dem", "COUNTER"),
+    WEBHOOK("Webhook HA", "WEBHOOK"),
+    NAVIGATION("Chi Duong", "MAPS NAV"),
+    MUSIC_PASS("Nhac Dien Thoai", "NHAC DT")
 }
+
+data class NavStep(
+    val instruction: String,
+    val road: String,
+    val lat: Double,
+    val lon: Double,
+    val distanceM: Int,
+    var preAlerted: Boolean = false,
+    var turnAlerted: Boolean = false
+)
+
+data class CounterItem(val name: String, var count: Int, val target: Int)
+data class WebhookItem(val name: String, val url: String, val method: String = "POST")
+data class ReminderItem(
+    val id: String,
+    val time: String,
+    val title: String,
+    val message: String,
+    val repeatDaily: Boolean = true,
+    var enabled: Boolean = true,
+    var lastFiredDate: String = ""
+)
 
 data class WatchDisplay(
     val title: String,
@@ -65,6 +92,13 @@ object WatchHubEngine {
     var pcUrl: String = "http://10.11.4.179:3456"
     var geminiApiKey: String = ""
     var geminiModel: String = "gemini-helium"
+    var ntfyTopic: String = ""
+    var ntfyPushAll: Boolean = true
+    var quickAi1Label: String = "Tóm tắt & Tin nhanh"
+    var quickAi1Prompt: String = "Cho tôi 1 kiến thức công nghệ hoặc khoa học thú vị hôm nay cực ngắn gọn bằng tiếng Việt"
+    var quickAi2Label: String = "Mẹo & Động lực"
+    var quickAi2Prompt: String = "Cho tôi 1 câu nói tạo động lực và 1 mẹo tập trung làm việc ngắn gọn hôm nay"
+    var lastAiAnswer: String = ""
     var asciiSafe: Boolean = true
     var comboMenuEnabled: Boolean = true
     var fcPrevFlips: Boolean = false
@@ -83,6 +117,9 @@ object WatchHubEngine {
 
     private var lastBtn: String? = null
     private var lastBtnAt: Long = 0L
+    private val centerTapTimes = ArrayDeque<Long>()
+    var musicLastAction: String = "Điều khiển Spotify / YT Music / Zing MP3"
+    var onMusicPassthroughRequest: ((String) -> Unit)? = null
 
     // Telemetry
     var pcCpu: Int = 0
@@ -189,6 +226,45 @@ object WatchHubEngine {
     var pomoRemainingSec = 25 * 60
     var pomoSession = 1
 
+    // Speed Math 3-button mini-game
+    var mathExpr = "12 + 15 = ?"
+    var mathChoices = listOf(25, 27, 29)
+    var mathCorrectIdx = 1
+    var mathStreak = 0
+    var mathBestStreak = 0
+    var mathLastResult = "Chon dap an << | || | >>"
+
+    // Multi-slot Persistent Counters
+    val counters = mutableListOf(
+        CounterItem("Uống nước", 0, 8),
+        CounterItem("Lượt học", 0, 5),
+        CounterItem("Chống đẩy", 0, 30),
+        CounterItem("Tùy chỉnh", 0, 10)
+    )
+    var counterIdx = 0
+
+    // Custom Webhooks / Home Assistant
+    val webhooks = mutableListOf<WebhookItem>()
+    var webhookIdx = 0
+    var webhookLastStatus = ""
+
+    // Scheduled Reminders (fires via ntfy -> Mi Fitness -> Watch)
+    val reminders = mutableListOf<ReminderItem>()
+    private var tickCounter = 0
+
+    // Turn-by-Turn Maps Navigation (OSRM + Nominatim + GPS -> ntfy Vietnamese alerts!)
+    var navActive = false
+    var navDestination = ""
+    var navStatus = "Nhập điểm đến để bắt đầu chỉ đường qua thông báo"
+    var navTotalKm = 0.0
+    var navEtaMin = 0
+    val navSteps = mutableListOf<NavStep>()
+    var navStepIdx = 0
+    var navDistToNextM = 0
+    var lastLat = 0.0
+    var lastLon = 0.0
+    var hasLocationFix = false
+
     // Event Logs
     val logs = mutableListOf<String>()
 
@@ -202,11 +278,22 @@ object WatchHubEngine {
         pcUrl = prefs?.getString("pc_url", "http://10.11.4.179:3456") ?: "http://10.11.4.179:3456"
         geminiApiKey = prefs?.getString("gemini_key", "") ?: ""
         geminiModel = prefs?.getString("gemini_model", "gemini-helium")?.ifBlank { "gemini-helium" } ?: "gemini-helium"
+        ntfyTopic = prefs?.getString("ntfy_topic", "") ?: ""
+        ntfyPushAll = prefs?.getBoolean("ntfy_push_all", true) ?: true
+        quickAi1Label = prefs?.getString("quick_ai_1_label", quickAi1Label)?.ifBlank { quickAi1Label } ?: quickAi1Label
+        quickAi1Prompt = prefs?.getString("quick_ai_1_prompt", quickAi1Prompt)?.ifBlank { quickAi1Prompt } ?: quickAi1Prompt
+        quickAi2Label = prefs?.getString("quick_ai_2_label", quickAi2Label)?.ifBlank { quickAi2Label } ?: quickAi2Label
+        quickAi2Prompt = prefs?.getString("quick_ai_2_prompt", quickAi2Prompt)?.ifBlank { quickAi2Prompt } ?: quickAi2Prompt
+        mathBestStreak = prefs?.getInt("math_best_streak", 0) ?: 0
         asciiSafe = prefs?.getBoolean("ascii_safe", true) ?: true
         comboMenuEnabled = prefs?.getBoolean("combo_menu", true) ?: true
         fcPrevFlips = prefs?.getBoolean("fc_prev_flips", false) ?: false
         loadRpg()
         loadDeck(fcDeckKey)
+        loadCounters()
+        loadWebhooks()
+        loadReminders()
+        nextMathQuestion()
     }
 
     fun addListener(l: () -> Unit) {
@@ -244,6 +331,89 @@ object WatchHubEngine {
         notifyChanged()
     }
 
+    fun saveNtfySettings(topic: String, pushAll: Boolean) {
+        ntfyTopic = topic.trim()
+        ntfyPushAll = pushAll
+        prefs?.edit()
+            ?.putString("ntfy_topic", ntfyTopic)
+            ?.putBoolean("ntfy_push_all", ntfyPushAll)
+            ?.apply()
+        addLog("Da luu ntfy topic=${ntfyTopic.ifBlank { "(trong)" }} pushAll=$ntfyPushAll")
+        notifyChanged()
+    }
+
+    fun saveQuickAiButtons(l1: String, p1: String, l2: String, p2: String) {
+        quickAi1Label = l1.trim().ifBlank { "AI Nhanh 1" }
+        quickAi1Prompt = p1.trim().ifBlank { quickAi1Prompt }
+        quickAi2Label = l2.trim().ifBlank { "AI Nhanh 2" }
+        quickAi2Prompt = p2.trim().ifBlank { quickAi2Prompt }
+        prefs?.edit()
+            ?.putString("quick_ai_1_label", quickAi1Label)
+            ?.putString("quick_ai_1_prompt", quickAi1Prompt)
+            ?.putString("quick_ai_2_label", quickAi2Label)
+            ?.putString("quick_ai_2_prompt", quickAi2Prompt)
+            ?.apply()
+        addLog("Da cap nhat 2 nut hoi nhanh AI")
+        notifyChanged()
+    }
+
+    fun askQuickAi(slot: Int) {
+        val label = if (slot == 1) quickAi1Label else quickAi2Label
+        val prompt = if (slot == 1) quickAi1Prompt else quickAi2Prompt
+        addLog("Bam nut AI #$slot: $label")
+        askGemini4G(prompt, customTitle = label)
+    }
+
+    fun pushWatchAlert(title: String, message: String, priority: String = "default", tags: String = "bell") {
+        val topic = ntfyTopic.trim()
+        if (ntfyPushAll && topic.isNotBlank()) {
+            scope.launch {
+                val ok = sendNtfyDirect(topic, title, message, priority, tags)
+                if (!ok) {
+                    onWatchNotificationRequest?.invoke(title, message)
+                }
+            }
+        } else {
+            onWatchNotificationRequest?.invoke(title, message)
+        }
+    }
+
+    private fun sendNtfyDirect(topic: String, title: String, message: String, priority: String, tags: String): Boolean {
+        return try {
+            // JSON publish to https://ntfy.sh preserves 100% full Vietnamese diacritics in BOTH title & message
+            val prioNum = when (priority.lowercase(Locale.US)) {
+                "min" -> 1
+                "low" -> 2
+                "high" -> 4
+                "urgent", "max" -> 5
+                else -> 3
+            }
+            val body = JSONObject()
+                .put("topic", topic)
+                .put("title", title.take(90).ifBlank { "Watch5 Thông báo" })
+                .put("message", message.take(500).ifBlank { title })
+                .put("priority", prioNum)
+                .put("tags", JSONArray(tags.split(",").map { it.trim() }.filter { it.isNotEmpty() }))
+
+            val conn = (URL("https://ntfy.sh").openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 6000
+                readTimeout = 8000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            }
+            OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(body.toString()) }
+            val code = conn.responseCode
+            conn.disconnect()
+            val ok = code in 200..299
+            addLog("ntfy [$topic] HTTP $code: ${title.take(30)}")
+            ok
+        } catch (e: Exception) {
+            addLog("Loi gui ntfy: ${e.message}")
+            false
+        }
+    }
+
     fun updateFcPrevFlips(enabled: Boolean) {
         fcPrevFlips = enabled
         prefs?.edit()?.putBoolean("fc_prev_flips", enabled)?.apply()
@@ -269,18 +439,20 @@ object WatchHubEngine {
         notifyChanged()
     }
 
-    fun askGemini4G(prompt: String) {
+    fun askGemini4G(prompt: String, customTitle: String = "") {
         if (prompt.isBlank()) return
         val key = geminiApiKey
         if (key.isBlank()) {
             feedSource = "Chua co Key"
-            feedPages = mutableListOf(FeedPage("Chua nhap Gemini Key", "Bam nut Gemini Key trong app"))
+            feedPages = mutableListOf(FeedPage("Chua nhap Gemini Key", "Vao Cai dat nhap API Key"))
             feedPageIdx = 0
+            pushWatchAlert("Chưa nhập Gemini Key", "Mở Watch5 Hub -> Cài đặt để nhập Gemini API Key.", "default", "warning")
             notifyChanged()
             return
         }
-        feedSource = "Gemini ($geminiModel)"
-        feedPages = mutableListOf(FeedPage("Dang hoi $geminiModel...", prompt.take(44)))
+        val titleTag = customTitle.ifBlank { prompt.take(40) }
+        feedSource = "AI ($geminiModel)"
+        feedPages = mutableListOf(FeedPage("Dang hoi $geminiModel...", titleTag))
         feedPageIdx = 0
         notifyChanged()
         scope.launch {
@@ -295,27 +467,32 @@ object WatchHubEngine {
                             JSONArray().put(
                                 JSONObject().put(
                                     "text",
-                                    "Tra loi cuc ky ngan gon (toi da 45 tu, khong markdown) de doc tren dong ho thong minh. Cau hoi: $prompt"
+                                    "Trả lời rõ ràng, súc tích bằng tiếng Việt có dấu (khoảng 50-85 từ, không dùng ký tự markdown) để đọc trực tiếp trên màn hình thông báo đồng hồ thông minh. Câu hỏi: $prompt"
                                 )
                             )
                         )
                     )
                 )
                 val res = httpPostJson(url, payload)
-                val answer = res?.optJSONArray("candidates")
+                val rawAns = res?.optJSONArray("candidates")
                     ?.optJSONObject(0)
                     ?.optJSONObject("content")
                     ?.optJSONArray("parts")
                     ?.optJSONObject(0)
                     ?.optString("text")
                     ?: res?.optJSONObject("error")?.optString("message")
-                    ?: "Khong co phan hoi"
-                feedPages = paginateText(answer, "Gemini").toMutableList()
+                    ?: "Không có phản hồi từ AI"
+                val answer = rawAns.replace(Regex("[*#`_]"), "").trim()
+                lastAiAnswer = answer
+                feedPages = paginateText(answer, "AI").toMutableList()
                 feedPageIdx = 0
-                addLog("Gemini 4G tra ve ${feedPages.size} trang")
+                addLog("AI ($modelId) -> da day thong bao ntfy!")
+                pushWatchAlert("AI: $titleTag", answer, priority = "high", tags = "sparkles")
             } catch (e: Exception) {
-                feedPages = mutableListOf(FeedPage("Loi Gemini 4G", (e.message ?: "Kiem tra mang").take(46)))
+                val err = e.message ?: "Kiểm tra mạng 4G"
+                feedPages = mutableListOf(FeedPage("Loi Gemini 4G", err.take(46)))
                 feedPageIdx = 0
+                pushWatchAlert("Lỗi Gemini AI", err, priority = "default", tags = "warning")
             }
             notifyChanged()
         }
@@ -372,7 +549,23 @@ object WatchHubEngine {
     // ------------------------------------------------------------------
     fun handleButton(btn: String, source: String = "watch") {
         val now = System.currentTimeMillis()
-        // Detect Wrist Mini-OS Combo: << then >> within 950ms
+        // 1) Easy 4x Center Tap within 2.8s -> Always return to Mini-OS Menu!
+        if (btn == "center" && activeApproval == null) {
+            centerTapTimes.addLast(now)
+            while (centerTapTimes.isNotEmpty() && now - centerTapTimes.first() > 2800L) {
+                centerTapTimes.removeFirst()
+            }
+            if (centerTapTimes.size >= 4) {
+                centerTapTimes.clear()
+                lastBtn = null
+                openWristMenu()
+                return
+            }
+        } else {
+            centerTapTimes.clear()
+        }
+
+        // 2) Optional Wrist Mini-OS Combo: << then >> within 950ms
         if (activeApproval == null && !wristMenuOpen && comboMenuEnabled &&
             btn == "next" && lastBtn == "prev" && (now - lastBtnAt) < 950L
         ) {
@@ -428,7 +621,23 @@ object WatchHubEngine {
             WatchMode.AI_FEED -> handleFeed(btn)
             WatchMode.SCORE -> handleScore(btn)
             WatchMode.POMODORO -> handlePomodoro(btn)
+            WatchMode.SPEED_MATH -> handleSpeedMath(btn)
+            WatchMode.COUNTER -> handleCounter(btn)
+            WatchMode.WEBHOOK -> handleWebhook(btn)
+            WatchMode.NAVIGATION -> handleNavigation(btn)
+            WatchMode.MUSIC_PASS -> handleMusicPassthrough(btn)
         }
+    }
+
+    private fun handleMusicPassthrough(btn: String) {
+        musicLastAction = when (btn) {
+            "prev" -> "Bài trước (⏮)"
+            "next" -> "Bài tiếp theo (⏭)"
+            else -> "Phát / Tạm dừng (⏯)"
+        }
+        onMusicPassthroughRequest?.invoke(btn)
+        addLog("Nhac dien thoai -> $musicLastAction")
+        notifyChanged()
     }
 
     private fun handleGps(btn: String) {
@@ -440,9 +649,11 @@ object WatchHubEngine {
                 notifyChanged()
             }
             "next" -> {
-                onWatchNotificationRequest?.invoke(
+                pushWatchAlert(
                     "GPS Trip: ${String.format(Locale.US, "%.2f", gpsTripKm)} km",
-                    "Toc do: $gpsSpeedKmh km/h | Max: $gpsMaxKmh km/h"
+                    "Tốc độ hiện tại: $gpsSpeedKmh km/h • Tối đa: $gpsMaxKmh km/h",
+                    "default",
+                    "racing_car"
                 )
             }
         }
@@ -451,15 +662,72 @@ object WatchHubEngine {
     fun openWristMenu() {
         wristMenuIdx = WatchMode.values().indexOf(mode).coerceAtLeast(0)
         wristMenuOpen = true
+        val cur = WatchMode.values()[wristMenuIdx]
         addLog("Mo Mini-OS Menu tren dong ho")
+        pushWatchAlert("🧭 Mini-OS Menu", "Đang trỏ: ${cur.label}\n⏮ Trước | ⏯ Mở chế độ này | ⏭ Sau", "default", "compass")
         notifyChanged()
     }
 
-    fun selectMode(newMode: WatchMode) {
+    fun selectMode(newMode: WatchMode, announce: Boolean = true) {
+        val changed = mode != newMode
         mode = newMode
         wristMenuOpen = false
         pcLastAction = ""
+        if (announce && changed) {
+            announceModeViaNtfy(newMode)
+        }
         notifyChanged()
+    }
+
+    private fun announceModeViaNtfy(m: WatchMode) {
+        val (title, msg) = when (m) {
+            WatchMode.PC_HUD -> {
+                val stats = if (pcConnected) {
+                    "CPU $pcCpu% • RAM $pcRamText • $pcBatteryText"
+                } else {
+                    "PC đang Offline (chạy độc lập 4G)"
+                }
+                val ctrl = when (pcRemoteProfile) {
+                    "scroll" -> "⏮ Cuộn lên | ⏯ Space | ⏭ Cuộn xuống"
+                    "media" -> "⏮ Giảm loa | ⏯ Play/Pause | ⏭ Tăng loa"
+                    else -> "⏮ Lùi Slide | ⏯ Màn đen | ⏭ Tiếp Slide"
+                }
+                "💻 Chế độ: PC HUD & Slide" to "$stats\n$ctrl"
+            }
+            WatchMode.MACRO -> {
+                val cur = macros.getOrNull(macroIdx)
+                "🎛️ Chế độ: Macro PC" to "Đang chọn [${macroIdx + 1}/${macros.size}]: ${cur?.title ?: ""}\n⏮ Trước | ⏯ Chạy ngay | ⏭ Tiếp"
+            }
+            WatchMode.AI_FEED ->
+                "✨ Chế độ: AI & Tin nhanh" to "⏮ AI #1: $quickAi1Label\n⏯ AI #2: $quickAi2Label\n⏭ Tải Crypto / Thời tiết / Tin HN"
+            WatchMode.NAVIGATION ->
+                "🧭 Chế độ: Chỉ đường Maps" to "$navStatus\n⏮ Bước trước | ⏯ Báo lại rẽ | ⏭ Bước tiếp"
+            WatchMode.RPG ->
+                "⚔️ Chế độ: RPG Tầng $rpgFloor" to "Quái: $rpgEnemyName ($rpgEnemyHp HP) • Máu bạn: $rpgHp HP\n⏮ Đánh | ⏯ Thủ | ⏭ Hồi ($rpgPotions)"
+            WatchMode.FLASHCARD -> {
+                val cur = fcQueue.firstOrNull()?.first ?: "Đã xong"
+                "🃏 Chế độ: Flashcard ($fcMastered/$fcTotal)" to "Thẻ hiện tại: $cur\n⏮ Chưa thuộc | ⏯ Lật nghĩa | ⏭ Đã thuộc"
+            }
+            WatchMode.GPS_SPEED ->
+                "🏍️ Chế độ: Tốc độ GPS" to "Tốc độ: $gpsSpeedKmh km/h • Quãng đường: ${String.format(Locale.US, "%.2f", gpsTripKm)} km\n⏮ Reset | ⏯ Bật/Tắt | ⏭ Báo Trip"
+            WatchMode.SCORE ->
+                "🏆 Chế độ: Tỷ số & Gym" to (if (scoreIsGym) "Hiệp $gymSet/$gymTarget • Nghỉ ${formatMMSS(gymRestRemaining)}" else "$teamA $scoreA - $scoreB $teamB")
+            WatchMode.POMODORO ->
+                "⏱️ Chế độ: Pomodoro" to "${if (pomoIsFocus) "Tập trung" else "Nghỉ ngơi"} ${formatMMSS(pomoRemainingSec)} (#$pomoSession)\n⏮ Reset | ⏯ Chạy/Dừng | ⏭ Đổi phiên"
+            WatchMode.SPEED_MATH ->
+                "🧮 Chế độ: Tính nhẩm nhanh" to "$mathExpr (Chuỗi: $mathStreak)\n⏮ ${mathChoices[0]} | ⏯ ${mathChoices[1]} | ⏭ ${mathChoices[2]}"
+            WatchMode.COUNTER -> {
+                val c = counters.getOrNull(counterIdx)
+                "🔢 Chế độ: Bộ đếm đa năng" to "${c?.name ?: "Đếm"}: ${c?.count ?: 0}/${c?.target ?: 10}\n⏮ -1 | ⏯ +1 | ⏭ Đổi mục"
+            }
+            WatchMode.WEBHOOK -> {
+                val w = webhooks.getOrNull(webhookIdx)
+                "⚡ Chế độ: Webhook & Nhà thông minh" to "Đang chọn: ${w?.name ?: "Chưa có"}\n⏮ Trước | ⏯ Kích hoạt | ⏭ Tiếp"
+            }
+            WatchMode.MUSIC_PASS ->
+                "🎵 Chế độ: Nhạc điện thoại (Gốc)" to "Điều khiển trực tiếp Spotify / YouTube Music / Zing MP3.\n⏮ Bài trước | ⏯ Phát/Dừng | ⏭ Bài tiếp\n(Bấm 4 lần ⏯ để quay về Menu)"
+        }
+        pushWatchAlert(title, msg, "default", "watch")
     }
 
     fun getDisplay(): WatchDisplay {
@@ -566,8 +834,12 @@ object WatchHubEngine {
             }
 
             WatchMode.AI_FEED -> {
-                val p = feedPages.getOrNull(feedPageIdx) ?: FeedPage("AI & Feed", "Bam || de tai")
-                WatchDisplay(toWatchText(p.title).take(54), toWatchText(p.artist).take(54), "AI / FEED")
+                val p = feedPages.getOrNull(feedPageIdx) ?: FeedPage("AI Nhanh -> ntfy", "<<AI#1 ||AI#2 >>Tin")
+                WatchDisplay(
+                    toWatchText(p.title).take(54),
+                    toWatchText("<<AI1 ||AI2 >>Tin").take(54),
+                    "AI NTFY"
+                )
             }
 
             WatchMode.SCORE -> {
@@ -587,6 +859,58 @@ object WatchHubEngine {
                 val label = if (pomoIsFocus) "TAP TRUNG" else "NGHI NGOI"
                 val st = if (pomoRunning) "||" else ">"
                 WatchDisplay("$label ${formatMMSS(pomoRemainingSec)} [#$pomoSession]", "<<Reset ${st}Chay/Dung >>Doi", "POMODORO")
+            }
+
+            WatchMode.SPEED_MATH -> {
+                WatchDisplay(
+                    toWatchText("$mathExpr [x$mathStreak]"),
+                    "<<${mathChoices[0]}  ||${mathChoices[1]}  >>${mathChoices[2]}",
+                    "SPEED MATH"
+                )
+            }
+
+            WatchMode.COUNTER -> {
+                val c = counters.getOrNull(counterIdx) ?: CounterItem("Dem", 0, 10)
+                WatchDisplay(
+                    toWatchText("${c.name}: ${c.count}/${c.target}").take(54),
+                    "<<-1  ||+1  >>Doi muc",
+                    "COUNTER"
+                )
+            }
+
+            WatchMode.WEBHOOK -> {
+                val w = webhooks.getOrNull(webhookIdx)
+                if (w == null) {
+                    WatchDisplay("Chua co Webhook", "Them URL trong app", "WEBHOOK")
+                } else {
+                    WatchDisplay(
+                        toWatchText("[${webhookIdx + 1}/${webhooks.size}] ${w.name}").take(54),
+                        toWatchText(webhookLastStatus.ifBlank { "<<Truoc ||KICH HOAT >>Sau" }).take(54),
+                        "WEBHOOK"
+                    )
+                }
+            }
+
+            WatchMode.NAVIGATION -> {
+                val st = navSteps.getOrNull(navStepIdx)
+                if (!navActive || st == null) {
+                    WatchDisplay(toWatchText(navStatus).take(54), "Nhap diem den trong app", "CHI DUONG")
+                } else {
+                    val distStr = if (navDistToNextM >= 1000) String.format(Locale.US, "%.1fkm", navDistToNextM / 1000.0) else "${navDistToNextM}m"
+                    WatchDisplay(
+                        toWatchText("[$distStr] ${st.instruction}").take(54),
+                        "<<Truoc ||BaoNtfy >>Tiep",
+                        "MAPS NAV"
+                    )
+                }
+            }
+
+            WatchMode.MUSIC_PASS -> {
+                WatchDisplay(
+                    "NHAC DIEN THOAI (GOC)",
+                    toWatchText("<<Truoc ||Play/Pause >>Tiep (4x||=Menu)").take(54),
+                    "NHAC DT"
+                )
             }
         }
     }
@@ -743,8 +1067,15 @@ object WatchHubEngine {
         }
         if (btn == "center" || (btn == "prev" && fcPrevFlips)) {
             fcFlipped = !fcFlipped
+            if (fcFlipped) {
+                val (front, back) = fcQueue[0]
+                pushWatchAlert("🃏 $front", "Nghĩa: $back", "default", "bookmark")
+            }
         } else if (btn == "next") {
             fcQueue.removeAt(0); fcMastered += 1; fcFlipped = false
+            if (fcQueue.isEmpty()) {
+                pushWatchAlert("🎉 Hoàn thành bộ thẻ!", "Bạn đã thuộc $fcMastered/$fcTotal thẻ!", "high", "tada")
+            }
         } else if (btn == "prev") {
             fcQueue.add(fcQueue.removeAt(0)); fcFlipped = false
         }
@@ -760,9 +1091,16 @@ object WatchHubEngine {
             if (res?.optBoolean("ok") == true) {
                 pcLastAction = res.optString("label", btn)
                 addLog("PC Remote: $pcLastAction")
+                pushWatchAlert(
+                    "💻 PC Remote: $pcLastAction",
+                    "CPU $pcCpu% • RAM $pcRamText • $pcBatteryText (Chế độ: $pcRemoteProfile)",
+                    "default",
+                    "computer"
+                )
             } else {
                 pcLastAction = "PC Offline"
                 addLog("Khong gui duoc lenh PC (kiem tra LAN/Tailscale)")
+                pushWatchAlert("💻 PC đang Offline", "Không gửi được lệnh ($btn). Kiểm tra LAN hoặc Tailscale.", "low", "warning")
             }
             notifyChanged()
         }
@@ -775,20 +1113,39 @@ object WatchHubEngine {
         notifyChanged()
         scope.launch {
             val res = httpPostJson("$pcUrl/api/macro", JSONObject().put("macro", m.id))
-            macroLastStatus = if (res?.optBoolean("ok") == true) {
-                res.optString("detail", "OK")
+            val ok = res?.optBoolean("ok") == true
+            macroLastStatus = if (ok) {
+                res?.optString("detail", "OK") ?: "OK"
             } else {
                 "PC Offline"
             }
             addLog("Macro [${m.id}] -> $macroLastStatus")
+            pushWatchAlert(
+                "Macro PC: ${m.title}",
+                if (ok) "Đã thực thi thành công trên Windows ($macroLastStatus)" else "Không kết nối được PC Server ($pcUrl)",
+                if (ok) "default" else "low",
+                "computer"
+            )
             notifyChanged()
         }
     }
 
     private fun handleMacro(btn: String) {
         when (btn) {
-            "prev" -> { macroIdx = (macroIdx - 1 + macros.size) % macros.size; macroLastStatus = ""; notifyChanged() }
-            "next" -> { macroIdx = (macroIdx + 1) % macros.size; macroLastStatus = ""; notifyChanged() }
+            "prev" -> {
+                macroIdx = (macroIdx - 1 + macros.size) % macros.size
+                macroLastStatus = ""
+                val m = macros[macroIdx]
+                pushWatchAlert("🎛️ Macro [${macroIdx + 1}/${macros.size}]", "${m.title} — ${m.desc} (Bấm ⏯ để chạy)", "low", "control_knobs")
+                notifyChanged()
+            }
+            "next" -> {
+                macroIdx = (macroIdx + 1) % macros.size
+                macroLastStatus = ""
+                val m = macros[macroIdx]
+                pushWatchAlert("🎛️ Macro [${macroIdx + 1}/${macros.size}]", "${m.title} — ${m.desc} (Bấm ⏯ để chạy)", "low", "control_knobs")
+                notifyChanged()
+            }
             "center" -> executeMacro(macroIdx)
         }
     }
@@ -828,6 +1185,8 @@ object WatchHubEngine {
             feedSource = standalone.first
             feedPages = standalone.second.toMutableList()
             feedPageIdx = 0
+            val summary = feedPages.joinToString("\n") { "${it.title} — ${it.artist}" }.take(460)
+            pushWatchAlert("Tin nhanh: $feedSource", summary, "default", "newspaper")
             notifyChanged()
         }
     }
@@ -878,10 +1237,10 @@ object WatchHubEngine {
 
     private fun handleFeed(btn: String) {
         when (btn) {
-            "prev" -> { feedPageIdx = (feedPageIdx - 1 + feedPages.size) % max(1, feedPages.size); notifyChanged() }
-            "next" -> { feedPageIdx = (feedPageIdx + 1) % max(1, feedPages.size); notifyChanged() }
-            "center" -> {
-                val order = listOf("crypto", "weather", "hn", "pc")
+            "prev" -> askQuickAi(1)
+            "center" -> askQuickAi(2)
+            "next" -> {
+                val order = listOf("crypto", "weather", "hn")
                 val next = order[(order.indexOf(feedType) + 1) % order.size]
                 fetchFeed(next)
             }
@@ -950,8 +1309,8 @@ object WatchHubEngine {
             pomoRemainingSec -= 1
             if (pomoRemainingSec <= 0) {
                 switchPomoPhase()
-                val title = if (pomoIsFocus) "Pomodoro: Bat dau Tap Trung!" else "Pomodoro: Den gio Nghi ngoi!"
-                onWatchNotificationRequest?.invoke(title, "Phien #$pomoSession")
+                val title = if (pomoIsFocus) "Pomodoro: Bắt đầu Tập Trung!" else "Pomodoro: Đến giờ Nghỉ ngơi!"
+                pushWatchAlert(title, "Phiên #$pomoSession — tiếp tục giữ nhịp nhé!", "high", "hourglass")
                 addLog(title)
             }
             changed = true
@@ -961,12 +1320,481 @@ object WatchHubEngine {
             if (gymRestRemaining <= 0) {
                 gymResting = false
                 gymRestRemaining = 0
-                onWatchNotificationRequest?.invoke("Het gio nghi Gym!", "Vao hiep ${gymSet + 1}/$gymTarget nao!")
+                pushWatchAlert("Hết giờ nghỉ Gym!", "Vào hiệp ${gymSet + 1}/$gymTarget ngay thôi!", "high", "muscle")
                 addLog("Het gio nghi Gym!")
             }
             changed = true
         }
+        tickCounter = (tickCounter + 1) % 15
+        if (tickCounter == 0) checkLocalReminders()
         if (changed) notifyChanged()
+    }
+
+    // ------------------------------------------------------------------
+    // 8. Speed Math 3-Button Mini-Game
+    // ------------------------------------------------------------------
+    fun nextMathQuestion() {
+        val level = (mathStreak / 4).coerceAtMost(3)
+        val op = when (level) {
+            0 -> Random.nextInt(0, 2) // +, -
+            else -> Random.nextInt(0, 3) // +, -, x
+        }
+        val a: Int
+        val b: Int
+        val ans: Int
+        val sym: String
+        when (op) {
+            0 -> { a = Random.nextInt(6, 25 + level * 15); b = Random.nextInt(5, 25 + level * 15); ans = a + b; sym = "+" }
+            1 -> { a = Random.nextInt(15, 45 + level * 20); b = Random.nextInt(4, a); ans = a - b; sym = "-" }
+            else -> { a = Random.nextInt(3, 12 + level * 3); b = Random.nextInt(3, 11); ans = a * b; sym = "x" }
+        }
+        val wrong1 = ans + listOf(-4, -3, -2, -1, 1, 2, 3, 4).random()
+        var wrong2 = ans + listOf(-6, -5, -2, 2, 5, 6, 10, -10).random()
+        if (wrong2 == ans || wrong2 == wrong1) wrong2 = ans + 7
+        val opts = listOf(ans, wrong1, wrong2).shuffled()
+        mathExpr = "$a $sym $b = ?"
+        mathChoices = opts
+        mathCorrectIdx = opts.indexOf(ans)
+    }
+
+    private fun handleSpeedMath(btn: String) {
+        val pick = when (btn) {
+            "prev" -> 0
+            "center" -> 1
+            else -> 2
+        }
+        if (pick == mathCorrectIdx) {
+            mathStreak += 1
+            if (mathStreak > mathBestStreak) {
+                mathBestStreak = mathStreak
+                prefs?.edit()?.putInt("math_best_streak", mathBestStreak)?.apply()
+            }
+            mathLastResult = "Chính xác! Chuỗi $mathStreak (Kỷ lục: $mathBestStreak)"
+            if (mathStreak > 0 && mathStreak % 5 == 0) {
+                pushWatchAlert("Speed Math: Chuỗi $mathStreak!", "Bạn đã giải đúng $mathStreak câu liên tiếp (Kỷ lục: $mathBestStreak)!", "default", "trophy")
+            }
+        } else {
+            val rightAns = mathChoices[mathCorrectIdx]
+            mathLastResult = "Sai rồi! Đáp án đúng là $rightAns (Chuỗi đạt $mathStreak)"
+            mathStreak = 0
+        }
+        nextMathQuestion()
+        notifyChanged()
+    }
+
+    // ------------------------------------------------------------------
+    // 9. Persistent Multi-Slot Counters
+    // ------------------------------------------------------------------
+    private fun loadCounters() {
+        val raw = prefs?.getString("counters_json", null) ?: return
+        try {
+            val arr = JSONArray(raw)
+            if (arr.length() > 0) {
+                counters.clear()
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    counters.add(CounterItem(o.optString("name", "Đếm"), o.optInt("count", 0), o.optInt("target", 10)))
+                }
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun saveCounters() {
+        val arr = JSONArray()
+        counters.forEach {
+            arr.put(JSONObject().put("name", it.name).put("count", it.count).put("target", it.target))
+        }
+        prefs?.edit()?.putString("counters_json", arr.toString())?.apply()
+    }
+
+    fun stepCounter(delta: Int) {
+        val c = counters.getOrNull(counterIdx) ?: return
+        c.count = max(0, c.count + delta)
+        saveCounters()
+        if (delta > 0 && c.count == c.target) {
+            pushWatchAlert("Đạt mục tiêu: ${c.name}!", "Bạn đã hoàn thành ${c.count}/${c.target}!", "high", "tada")
+        }
+        notifyChanged()
+    }
+
+    fun resetActiveCounter() {
+        counters.getOrNull(counterIdx)?.count = 0
+        saveCounters()
+        notifyChanged()
+    }
+
+    private fun handleCounter(btn: String) {
+        when (btn) {
+            "prev" -> stepCounter(-1)
+            "center" -> stepCounter(1)
+            "next" -> {
+                counterIdx = (counterIdx + 1) % max(1, counters.size)
+                notifyChanged()
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // 10. Custom Webhooks / Home Assistant Triggers
+    // ------------------------------------------------------------------
+    private fun loadWebhooks() {
+        val raw = prefs?.getString("webhooks_json", null)
+        webhooks.clear()
+        if (raw != null) {
+            try {
+                val arr = JSONArray(raw)
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    webhooks.add(WebhookItem(o.optString("name"), o.optString("url"), o.optString("method", "POST")))
+                }
+                return
+            } catch (_: Exception) {}
+        }
+        webhooks.add(WebhookItem("Test thông báo PC", "$pcUrl/api/notify", "POST"))
+    }
+
+    private fun saveWebhooks() {
+        val arr = JSONArray()
+        webhooks.forEach {
+            arr.put(JSONObject().put("name", it.name).put("url", it.url).put("method", it.method))
+        }
+        prefs?.edit()?.putString("webhooks_json", arr.toString())?.apply()
+    }
+
+    fun addWebhook(name: String, url: String, method: String = "POST") {
+        if (url.isBlank()) return
+        webhooks.add(WebhookItem(name.trim().ifBlank { "Webhook" }, url.trim(), method.uppercase(Locale.US)))
+        webhookIdx = webhooks.lastIndex
+        saveWebhooks()
+        notifyChanged()
+    }
+
+    fun deleteWebhook(idx: Int) {
+        if (idx !in webhooks.indices) return
+        webhooks.removeAt(idx)
+        webhookIdx = webhookIdx.coerceIn(0, max(0, webhooks.lastIndex))
+        saveWebhooks()
+        notifyChanged()
+    }
+
+    fun triggerWebhook(idx: Int = webhookIdx) {
+        val w = webhooks.getOrNull(idx) ?: return
+        webhookIdx = idx
+        webhookLastStatus = "Đang gọi..."
+        notifyChanged()
+        scope.launch {
+            try {
+                val conn = (URL(w.url).openConnection() as HttpURLConnection).apply {
+                    requestMethod = w.method
+                    connectTimeout = 6000
+                    readTimeout = 8000
+                    if (w.method == "POST") {
+                        doOutput = true
+                        setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    }
+                }
+                if (w.method == "POST") {
+                    val body = JSONObject().put("title", "Webhook: ${w.name}").put("message", "Kích hoạt từ Redmi Watch 5 Active!")
+                    OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(body.toString()) }
+                }
+                val code = conn.responseCode
+                conn.disconnect()
+                webhookLastStatus = "HTTP $code"
+                pushWatchAlert("Webhook: ${w.name}", "Đã kích hoạt (${w.method}) — phản hồi HTTP $code", "default", "zap")
+            } catch (e: Exception) {
+                webhookLastStatus = "Lỗi"
+                pushWatchAlert("Lỗi Webhook: ${w.name}", e.message ?: "Không kết nối được URL", "default", "warning")
+            }
+            notifyChanged()
+        }
+    }
+
+    private fun handleWebhook(btn: String) {
+        if (webhooks.isEmpty()) return
+        when (btn) {
+            "prev" -> { webhookIdx = (webhookIdx - 1 + webhooks.size) % webhooks.size; webhookLastStatus = ""; notifyChanged() }
+            "next" -> { webhookIdx = (webhookIdx + 1) % webhooks.size; webhookLastStatus = ""; notifyChanged() }
+            "center" -> triggerWebhook(webhookIdx)
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // 11. Offline Scheduled Reminders (Fires via ntfy -> Mi Fitness -> Watch)
+    // ------------------------------------------------------------------
+    private fun loadReminders() {
+        val raw = prefs?.getString("reminders_json", null) ?: return
+        try {
+            val arr = JSONArray(raw)
+            reminders.clear()
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                reminders.add(
+                    ReminderItem(
+                        id = o.optString("id"),
+                        time = o.optString("time"),
+                        title = o.optString("title"),
+                        message = o.optString("message"),
+                        repeatDaily = o.optBoolean("repeatDaily", true),
+                        enabled = o.optBoolean("enabled", true),
+                        lastFiredDate = o.optString("lastFiredDate", "")
+                    )
+                )
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun saveReminders() {
+        val arr = JSONArray()
+        reminders.forEach { r ->
+            arr.put(
+                JSONObject()
+                    .put("id", r.id)
+                    .put("time", r.time)
+                    .put("title", r.title)
+                    .put("message", r.message)
+                    .put("repeatDaily", r.repeatDaily)
+                    .put("enabled", r.enabled)
+                    .put("lastFiredDate", r.lastFiredDate)
+            )
+        }
+        prefs?.edit()?.putString("reminders_json", arr.toString())?.apply()
+    }
+
+    fun addReminder(time: String, title: String, message: String, repeatDaily: Boolean = true) {
+        val cleanTime = time.trim()
+        if (!Regex("^\\d{1,2}:\\d{2}$").matches(cleanTime)) return
+        val parts = cleanTime.split(":")
+        val norm = "${parts[0].padStart(2, '0')}:${parts[1]}"
+        reminders.add(
+            ReminderItem(
+                id = System.currentTimeMillis().toString(),
+                time = norm,
+                title = title.trim().ifBlank { "Nhắc nhở" },
+                message = message.trim(),
+                repeatDaily = repeatDaily
+            )
+        )
+        reminders.sortBy { it.time }
+        saveReminders()
+        notifyChanged()
+    }
+
+    fun toggleReminder(id: String) {
+        val r = reminders.find { it.id == id } ?: return
+        r.enabled = !r.enabled
+        saveReminders()
+        notifyChanged()
+    }
+
+    fun deleteReminder(id: String) {
+        reminders.removeAll { it.id == id }
+        saveReminders()
+        notifyChanged()
+    }
+
+    private fun checkLocalReminders() {
+        if (reminders.isEmpty()) return
+        val now = Date()
+        val hhmm = SimpleDateFormat("HH:mm", Locale.US).format(now)
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(now)
+        var dirty = false
+        for (r in reminders) {
+            if (!r.enabled) continue
+            if (r.time == hhmm && r.lastFiredDate != today) {
+                r.lastFiredDate = today
+                if (!r.repeatDaily) r.enabled = false
+                dirty = true
+                pushWatchAlert("⏰ ${r.time} — ${r.title}", r.message.ifBlank { r.title }, "high", "alarm_clock")
+                addLog("Da phat lich nhac: ${r.time} ${r.title}")
+            }
+        }
+        if (dirty) {
+            saveReminders()
+            notifyChanged()
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // 12. Turn-by-Turn Maps Navigation (OSRM + Nominatim + GPS -> ntfy!)
+    // ------------------------------------------------------------------
+    fun updateLocation(lat: Double, lon: Double, speedMps: Float, deltaMeters: Float) {
+        lastLat = lat
+        lastLon = lon
+        hasLocationFix = true
+        if (gpsActive) {
+            updateGps(speedMps, deltaMeters)
+        }
+        if (navActive && navSteps.isNotEmpty() && navStepIdx in navSteps.indices) {
+            val step = navSteps[navStepIdx]
+            val dist = haversineMeters(lat, lon, step.lat, step.lon).roundToInt()
+            navDistToNextM = dist
+
+            val isLast = navStepIdx == navSteps.lastIndex
+            if (isLast && dist <= 40) {
+                pushWatchAlert("🏁 Đã đến nơi!", "Bạn đã đến $navDestination", "high", "checkered_flag")
+                navActive = false
+                navStatus = "Đã đến $navDestination!"
+                notifyChanged()
+                return
+            }
+
+            if (!step.preAlerted && dist in 46..165) {
+                step.preAlerted = true
+                pushWatchAlert("⏳ Sắp rẽ (còn ~${dist}m)", step.instruction, "high", "arrow_right")
+                addLog("Nav pre-alert (${dist}m): ${step.instruction}")
+            } else if (!step.turnAlerted && dist <= 45) {
+                step.turnAlerted = true
+                pushWatchAlert("➡️ Rẽ ngay!", step.instruction, "urgent", "rotating_light")
+                addLog("Nav turn-now: ${step.instruction}")
+                if (navStepIdx < navSteps.lastIndex) {
+                    navStepIdx += 1
+                    val nextSt = navSteps[navStepIdx]
+                    navDistToNextM = haversineMeters(lat, lon, nextSt.lat, nextSt.lon).roundToInt()
+                }
+            }
+            notifyChanged()
+        }
+    }
+
+    fun startNavigation(destinationQuery: String) {
+        val dest = destinationQuery.trim()
+        if (dest.isBlank()) return
+        navDestination = dest
+        navStatus = "Đang tìm đường tới $dest..."
+        navSteps.clear()
+        navStepIdx = 0
+        navActive = true
+        notifyChanged()
+
+        scope.launch {
+            try {
+                if (!hasLocationFix) {
+                    navStatus = "Đang chờ GPS định vị vị trí hiện tại... Hãy bật GPS và thử lại!"
+                    navActive = false
+                    pushWatchAlert("Chưa có GPS", "Hãy bật Vị trí (GPS) ngoài trời rồi bấm Bắt đầu lại.", "default", "warning")
+                    notifyChanged()
+                    return@launch
+                }
+
+                // 1. Geocode destination via free OpenStreetMap Nominatim
+                val geoUrl = "https://nominatim.openstreetmap.org/search?q=${URLEncoder.encode(dest, "UTF-8")}&format=json&limit=1&countrycodes=vn"
+                val geoArr = JSONArray(httpGetString(geoUrl))
+                if (geoArr.length() == 0) {
+                    navStatus = "Không tìm thấy địa điểm \"$dest\""
+                    navActive = false
+                    notifyChanged()
+                    return@launch
+                }
+                val place = geoArr.getJSONObject(0)
+                val destLat = place.getString("lat").toDouble()
+                val destLon = place.getString("lon").toDouble()
+                val displayName = place.optString("display_name", dest).substringBefore(",")
+                navDestination = displayName
+
+                // 2. Fetch Turn-by-Turn route via free OSRM
+                val routeUrl = "https://router.project-osrm.org/route/v1/driving/$lastLon,$lastLat;$destLon,$destLat?steps=true&overview=false"
+                val routeJson = JSONObject(httpGetString(routeUrl))
+                val routes = routeJson.optJSONArray("routes")
+                if (routes == null || routes.length() == 0) {
+                    navStatus = "Không tìm được tuyến đường tới $displayName"
+                    navActive = false
+                    notifyChanged()
+                    return@launch
+                }
+                val r0 = routes.getJSONObject(0)
+                navTotalKm = r0.optDouble("distance", 0.0) / 1000.0
+                navEtaMin = max(1, (r0.optDouble("duration", 60.0) / 60.0).roundToInt())
+
+                val legs = r0.getJSONArray("legs")
+                val stepsArr = legs.getJSONObject(0).getJSONArray("steps")
+                val parsed = mutableListOf<NavStep>()
+                for (i in 0 until stepsArr.length()) {
+                    val s = stepsArr.getJSONObject(i)
+                    val man = s.getJSONObject("maneuver")
+                    val type = man.optString("type", "")
+                    val mod = man.optString("modifier", "")
+                    val loc = man.getJSONArray("location") // [lon, lat]
+                    val road = s.optString("name", "").trim()
+                    val distM = s.optDouble("distance", 0.0).roundToInt()
+                    val text = formatVietnameseManeuver(type, mod, road)
+                    parsed.add(NavStep(text, road, loc.getDouble(1), loc.getDouble(0), distM))
+                }
+
+                // Skip trivial depart step if there is a real first turn
+                navSteps.clear()
+                navSteps.addAll(parsed)
+                navStepIdx = if (navSteps.size > 1) 1 else 0
+                val first = navSteps[navStepIdx]
+                navDistToNextM = haversineMeters(lastLat, lastLon, first.lat, first.lon).roundToInt()
+                navStatus = "Đang dẫn đường tới $displayName (${String.format(Locale.US, "%.1f", navTotalKm)} km • ~$navEtaMin phút)"
+
+                pushWatchAlert(
+                    "🧭 Dẫn đường: $displayName",
+                    "Tổng ${String.format(Locale.US, "%.1f", navTotalKm)} km (~$navEtaMin phút). Sắp tới (${navDistToNextM}m): ${first.instruction}",
+                    "high",
+                    "compass"
+                )
+                addLog("Nav started -> $displayName (${navSteps.size} buoc)")
+            } catch (e: Exception) {
+                navActive = false
+                navStatus = "Lỗi tìm đường: ${e.message ?: "Kiểm tra mạng 4G"}"
+            }
+            notifyChanged()
+        }
+    }
+
+    fun stopNavigation() {
+        navActive = false
+        navStatus = "Đã dừng dẫn đường"
+        notifyChanged()
+    }
+
+    private fun handleNavigation(btn: String) {
+        if (navSteps.isEmpty()) return
+        when (btn) {
+            "prev" -> { navStepIdx = max(0, navStepIdx - 1); notifyChanged() }
+            "next" -> { navStepIdx = min(navSteps.lastIndex, navStepIdx + 1); notifyChanged() }
+            "center" -> {
+                val st = navSteps.getOrNull(navStepIdx) ?: return
+                val distStr = if (navDistToNextM >= 1000) String.format(Locale.US, "%.1f km", navDistToNextM / 1000.0) else "${navDistToNextM}m"
+                pushWatchAlert("🧭 Bước ${navStepIdx + 1}/${navSteps.size} ($distStr)", st.instruction, "high", "compass")
+            }
+        }
+    }
+
+    private fun formatVietnameseManeuver(type: String, modifier: String, road: String): String {
+        val roadSuffix = if (road.isNotBlank()) " vào $road" else ""
+        return when (type) {
+            "depart" -> "Xuất phát${if (road.isNotBlank()) " theo $road" else ""}"
+            "arrive" -> "Đã đến điểm đích!"
+            "roundabout", "rotary" -> "Vào vòng xoay, đi ra$roadSuffix"
+            "merge" -> "Nhập làn$roadSuffix"
+            "fork" -> when {
+                modifier.contains("left") -> "Đi nhánh trái$roadSuffix"
+                modifier.contains("right") -> "Đi nhánh phải$roadSuffix"
+                else -> "Đi tiếp$roadSuffix"
+            }
+            else -> when (modifier) {
+                "left" -> "Rẽ trái$roadSuffix"
+                "sharp left" -> "Rẽ ngoặt trái$roadSuffix"
+                "slight left" -> "Chếch sang trái$roadSuffix"
+                "right" -> "Rẽ phải$roadSuffix"
+                "sharp right" -> "Rẽ ngoặt phải$roadSuffix"
+                "slight right" -> "Chếch sang phải$roadSuffix"
+                "uturn" -> "Quay đầu$roadSuffix"
+                else -> "Đi thẳng$roadSuffix"
+            }
+        }
+    }
+
+    private fun haversineMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+        val r = 6371000.0
+        val dLat = Math.toRadians(lat2 - lat1)
+        val dLon = Math.toRadians(lon2 - lon1)
+        val a = kotlin.math.sin(dLat / 2) * kotlin.math.sin(dLat / 2) +
+            kotlin.math.cos(Math.toRadians(lat1)) * kotlin.math.cos(Math.toRadians(lat2)) *
+            kotlin.math.sin(dLon / 2) * kotlin.math.sin(dLon / 2)
+        return 2 * r * kotlin.math.atan2(kotlin.math.sqrt(a), kotlin.math.sqrt(1 - a))
     }
 
     // ------------------------------------------------------------------
@@ -999,6 +1827,11 @@ object WatchHubEngine {
                     customHudTitle = hud?.optString("title")
                     customHudArtist = hud?.optString("artist")
                     if (obj.has("remoteProfile")) pcRemoteProfile = obj.optString("remoteProfile", pcRemoteProfile)
+                    // Auto-sync ntfyTopic from PC Server if phone hasn't configured one yet
+                    val pcTopic = obj.optJSONObject("automation")?.optString("ntfyTopic", "") ?: ""
+                    if (ntfyTopic.isBlank() && pcTopic.isNotBlank()) {
+                        saveNtfySettings(pcTopic, ntfyPushAll)
+                    }
                     notifyChanged()
                 }
                 "hud" -> {

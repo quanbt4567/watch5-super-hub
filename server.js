@@ -37,10 +37,19 @@ function loadAutoConfig() {
     ntfyTopic: '',
     notifyOnAsk: true,
     watchers: [], // { id, name, url, keyword, intervalMin, enabled, lastHash, lastStatus, lastCheckedAt, lastChangedAt }
+    reminders: [], // { id, time: "HH:MM", title, message, repeatDaily, enabled, lastFiredDate }
+    briefings: [], // { id, source, title, content, createdAt, ntfySent }
   };
   try {
     if (fs.existsSync(AUTO_CONFIG_PATH)) {
-      return { ...defaults, ...JSON.parse(fs.readFileSync(AUTO_CONFIG_PATH, 'utf8')) };
+      const parsed = JSON.parse(fs.readFileSync(AUTO_CONFIG_PATH, 'utf8'));
+      return {
+        ...defaults,
+        ...parsed,
+        watchers: Array.isArray(parsed.watchers) ? parsed.watchers : [],
+        reminders: Array.isArray(parsed.reminders) ? parsed.reminders : [],
+        briefings: Array.isArray(parsed.briefings) ? parsed.briefings : [],
+      };
     }
   } catch { /* ignore */ }
   return defaults;
@@ -310,23 +319,28 @@ function toAsciiHeader(str) {
 async function sendWatchNotification({ title, message, priority = 'default', tags = 'bell', topic = '' }) {
   const targetTopic = (topic || autoConfig.ntfyTopic || '').trim();
   const serverBase = (autoConfig.ntfyServer || 'https://ntfy.sh').replace(/\/+$/, '');
-  const cleanTitle = String(title || 'Watch5 Alert').slice(0, 80);
+  const cleanTitle = String(title || 'Watch5 Thông báo').slice(0, 90);
   const cleanMsg = String(message || '').slice(0, 500);
+  const prioMap = { min: 1, low: 2, default: 3, high: 4, urgent: 5, max: 5 };
+  const prioNum = typeof priority === 'number' ? priority : (prioMap[String(priority).toLowerCase()] || 3);
+  const tagArr = Array.isArray(tags) ? tags : String(tags || 'bell').split(',').map((s) => s.trim()).filter(Boolean);
 
-  let ntfyResult = { sent: false, reason: 'Chua cau hinh topic ntfy' };
+  let ntfyResult = { sent: false, reason: 'Chưa cấu hình topic ntfy' };
 
   if (targetTopic) {
     try {
-      const resp = await fetch(`${serverBase}/${encodeURIComponent(targetTopic)}`, {
+      // JSON publish preserves 100% full Vietnamese diacritics in BOTH title and message
+      const resp = await fetch(serverBase, {
         method: 'POST',
-        headers: {
-          'Title': toAsciiHeader(cleanTitle) || 'Watch5 Alert',
-          'Priority': String(priority || 'default'),
-          'Tags': String(tags || 'bell'),
-          'Content-Type': 'text/plain; charset=utf-8',
-        },
-        body: cleanMsg || cleanTitle,
-        signal: AbortSignal.timeout(7000),
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        body: JSON.stringify({
+          topic: targetTopic,
+          title: cleanTitle,
+          message: cleanMsg || cleanTitle,
+          priority: prioNum,
+          tags: tagArr,
+        }),
+        signal: AbortSignal.timeout(8000),
       });
       ntfyResult = { sent: resp.ok, status: resp.status, topic: targetTopic };
     } catch (err) {
@@ -545,7 +559,7 @@ async function fetchLiveFeed(type, city = 'Ho Chi Minh') {
   return { ok: false, source: type, pages: [{ title: 'Nguon tin khong hop le', artist: type }] };
 }
 
-async function askGeminiForWatch(prompt, apiKey, modelName) {
+async function askGeminiForWatch(prompt, apiKey, modelName, notifyNtfy = true) {
   const key = apiKey || process.env.GEMINI_API_KEY || '';
   const model = (modelName || process.env.GEMINI_MODEL || 'gemini-helium').trim();
   if (!key) return { ok: false, pages: [{ title: 'Chua co GEMINI_API_KEY', artist: 'Nhap key o tab AI hoac dung Feed' }] };
@@ -554,15 +568,25 @@ async function askGeminiForWatch(prompt, apiKey, modelName) {
     const resp = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      signal: AbortSignal.timeout(15000),
+      signal: AbortSignal.timeout(18000),
       body: JSON.stringify({
-        contents: [{ parts: [{ text: `Tra loi cuc ky ngan gon (toi da 45 tu, khong markdown) de doc tren dong ho thong minh. Cau hoi: ${prompt}` }] }],
+        contents: [{ parts: [{ text: `Trả lời ngắn gọn, rõ ràng bằng tiếng Việt (khoảng 50-90 từ, không markdown thừa) để đọc trực tiếp trên thông báo đồng hồ thông minh. Câu hỏi: ${prompt}` }] }],
       }),
     });
     const data = await resp.json();
     if (!resp.ok) return { ok: false, pages: [{ title: 'Loi Gemini API', artist: (data?.error?.message || `HTTP ${resp.status}`).slice(0, 48) }] };
-    const answer = data?.candidates?.[0]?.content?.parts?.[0]?.text || 'Khong co phan hoi';
-    return { ok: true, raw: answer, pages: paginateForWatch(answer, 'Gemini') };
+    const answer = (data?.candidates?.[0]?.content?.parts?.[0]?.text || 'Không có phản hồi').replace(/[*#`_]/g, '').trim();
+    let ntfy = null;
+    if (notifyNtfy) {
+      const pushed = await sendWatchNotification({
+        title: `AI: ${String(prompt).slice(0, 46)}`,
+        message: answer.slice(0, 460),
+        priority: 'high',
+        tags: 'sparkles',
+      });
+      ntfy = pushed.ntfy;
+    }
+    return { ok: true, model, raw: answer, ntfy, pages: paginateForWatch(answer, 'Gemini') };
   } catch (err) {
     return { ok: false, pages: [{ title: 'Loi ket noi Gemini', artist: err.message.slice(0, 48) }] };
   }
@@ -896,6 +920,131 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, { ok: true, watchers: autoConfig.watchers });
   }
 
+  // ---- Scheduled Reminders (auto-fire via ntfy -> Phone -> Mi Fitness -> Watch) ----
+  if (req.method === 'GET' && pathname === '/api/reminders') {
+    return sendJson(res, 200, { ok: true, reminders: autoConfig.reminders });
+  }
+
+  if (req.method === 'POST' && pathname === '/api/reminders') {
+    try {
+      const body = await readJsonBody(req);
+      const timeRaw = String(body.time || '').trim();
+      if (!/^\d{1,2}:\d{2}$/.test(timeRaw)) {
+        return sendJson(res, 400, { ok: false, error: 'Gio nhac phai theo dinh dang HH:MM (VD: 08:30)' });
+      }
+      const [hh, mm] = timeRaw.split(':').map((n) => Number(n));
+      if (hh < 0 || hh > 23 || mm < 0 || mm > 59) {
+        return sendJson(res, 400, { ok: false, error: 'Gio hoac phut khong hop le' });
+      }
+      const normTime = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+      const rem = {
+        id: crypto.randomBytes(4).toString('hex'),
+        time: normTime,
+        title: String(body.title || 'Nhac nho Watch5').trim().slice(0, 60),
+        message: String(body.message || '').trim().slice(0, 240),
+        repeatDaily: body.repeatDaily !== false,
+        enabled: true,
+        lastFiredDate: '',
+      };
+      autoConfig.reminders.push(rem);
+      autoConfig.reminders.sort((a, b) => a.time.localeCompare(b.time));
+      saveAutoConfig();
+      broadcastSSE('reminders', { reminders: autoConfig.reminders });
+      return sendJson(res, 200, { ok: true, reminder: rem, reminders: autoConfig.reminders });
+    } catch (err) { return sendJson(res, 400, { ok: false, error: err.message }); }
+  }
+
+  if (req.method === 'POST' && pathname === '/api/reminders/toggle') {
+    try {
+      const body = await readJsonBody(req);
+      const r = autoConfig.reminders.find((x) => x.id === String(body.id || ''));
+      if (!r) return sendJson(res, 404, { ok: false, error: 'Khong tim thay lich nhac' });
+      r.enabled = typeof body.enabled === 'boolean' ? body.enabled : !r.enabled;
+      saveAutoConfig();
+      broadcastSSE('reminders', { reminders: autoConfig.reminders });
+      return sendJson(res, 200, { ok: true, reminder: r, reminders: autoConfig.reminders });
+    } catch (err) { return sendJson(res, 400, { ok: false, error: err.message }); }
+  }
+
+  if (req.method === 'POST' && pathname === '/api/reminders/test') {
+    try {
+      const body = await readJsonBody(req);
+      const r = autoConfig.reminders.find((x) => x.id === String(body.id || ''));
+      if (!r) return sendJson(res, 404, { ok: false, error: 'Khong tim thay lich nhac' });
+      const resNotif = await sendWatchNotification({
+        title: `[${r.time}] ${r.title}`,
+        message: r.message || r.title,
+        priority: 'high',
+        tags: 'alarm_clock',
+      });
+      return sendJson(res, 200, resNotif);
+    } catch (err) { return sendJson(res, 400, { ok: false, error: err.message }); }
+  }
+
+  if (req.method === 'DELETE' && pathname.startsWith('/api/reminders/')) {
+    const id = pathname.replace('/api/reminders/', '').trim();
+    autoConfig.reminders = autoConfig.reminders.filter((x) => x.id !== id);
+    saveAutoConfig();
+    broadcastSSE('reminders', { reminders: autoConfig.reminders });
+    return sendJson(res, 200, { ok: true, reminders: autoConfig.reminders });
+  }
+
+  // ---- Muse Information Briefings (Web + Watch Pages + optional ntfy) ----
+  if (req.method === 'GET' && pathname === '/api/briefings') {
+    return sendJson(res, 200, { ok: true, briefings: autoConfig.briefings });
+  }
+
+  if (req.method === 'POST' && pathname === '/api/briefings') {
+    try {
+      const body = await readJsonBody(req);
+      const source = String(body.source || 'Muse AI').trim().slice(0, 32);
+      const title = String(body.title || 'Thong tin moi').trim().slice(0, 80);
+      const content = String(body.content || body.text || '').trim().slice(0, 2000);
+      if (!content) return sendJson(res, 400, { ok: false, error: 'Noi dung thong tin dang rong' });
+
+      const pushToWatch = body.pushToWatch !== false;
+      const notifyNtfy = Boolean(body.notifyNtfy);
+      const pages = paginateForWatch(`${title}: ${content}`, source);
+
+      if (pushToWatch) {
+        broadcastSSE('push_pages', { source, pages, at: new Date().toLocaleTimeString('vi-VN') });
+      }
+      let ntfyResult = null;
+      if (notifyNtfy) {
+        const sent = await sendWatchNotification({
+          title: `[${source}] ${title}`,
+          message: content.slice(0, 320),
+          priority: String(body.priority || 'default'),
+          tags: String(body.tags || 'information_source'),
+        });
+        ntfyResult = sent.ntfy;
+      }
+
+      const item = {
+        id: crypto.randomBytes(4).toString('hex'),
+        source,
+        title,
+        content,
+        pageCount: pages.length,
+        ntfySent: Boolean(ntfyResult && ntfyResult.sent),
+        createdAt: new Date().toLocaleString('vi-VN'),
+      };
+      autoConfig.briefings.unshift(item);
+      autoConfig.briefings = autoConfig.briefings.slice(0, 25);
+      saveAutoConfig();
+      broadcastSSE('briefings', { briefings: autoConfig.briefings });
+      return sendJson(res, 200, { ok: true, briefing: item, pages, ntfy: ntfyResult });
+    } catch (err) { return sendJson(res, 400, { ok: false, error: err.message }); }
+  }
+
+  if (req.method === 'DELETE' && pathname.startsWith('/api/briefings/')) {
+    const id = pathname.replace('/api/briefings/', '').trim();
+    autoConfig.briefings = autoConfig.briefings.filter((x) => x.id !== id);
+    saveAutoConfig();
+    broadcastSSE('briefings', { briefings: autoConfig.briefings });
+    return sendJson(res, 200, { ok: true, briefings: autoConfig.briefings });
+  }
+
   // ---- Feeds, AI, Proximity, Health ----
   if (req.method === 'GET' && pathname === '/api/feed') {
     return sendJson(res, 200, await fetchLiveFeed(parsed.searchParams.get('type') || 'pc', parsed.searchParams.get('city') || 'Ho Chi Minh'));
@@ -904,7 +1053,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && pathname === '/api/ai') {
     try {
       const body = await readJsonBody(req);
-      return sendJson(res, 200, await askGeminiForWatch(String(body.prompt || ''), String(body.apiKey || ''), String(body.model || '')));
+      return sendJson(res, 200, await askGeminiForWatch(String(body.prompt || ''), String(body.apiKey || ''), String(body.model || ''), body.notifyNtfy !== false));
     } catch (err) { return sendJson(res, 400, { ok: false, error: err.message }); }
   }
 
@@ -952,6 +1101,10 @@ const server = http.createServer(async (req, res) => {
     return serveFile(res, WATCHFACE_DIR, pathname.replace('/watchface/', ''));
   }
 
+  if (req.method === 'GET' && (pathname === '/muse' || pathname === '/muse/')) {
+    return serveFile(res, PUBLIC_DIR, 'muse.html');
+  }
+
   if (req.method === 'GET') {
     const rel = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
     return serveFile(res, PUBLIC_DIR, rel);
@@ -961,16 +1114,45 @@ const server = http.createServer(async (req, res) => {
   res.end('Not found');
 });
 
+async function checkScheduledReminders() {
+  if (!autoConfig.reminders || !autoConfig.reminders.length) return;
+  const now = new Date();
+  const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  let changed = false;
+
+  for (const r of autoConfig.reminders) {
+    if (!r.enabled) continue;
+    if (r.time === hhmm && r.lastFiredDate !== today) {
+      r.lastFiredDate = today;
+      if (!r.repeatDaily) r.enabled = false;
+      changed = true;
+      await sendWatchNotification({
+        title: `[${r.time}] ${r.title}`,
+        message: r.message || r.title,
+        priority: 'high',
+        tags: 'alarm_clock',
+      });
+    }
+  }
+  if (changed) {
+    saveAutoConfig();
+    broadcastSSE('reminders', { reminders: autoConfig.reminders });
+  }
+}
+
 pollBattery();
 setInterval(sampleTelemetry, 2500);
 setInterval(pollBattery, 30000);
+setInterval(checkScheduledReminders, 15000);
 
 server.listen(PORT, '0.0.0.0', () => {
   const urls = getLanUrls();
   console.log('\n======================================================');
-  console.log('  Watch5 Super Hub v3 - Automation & AI Approval');
+  console.log('  Watch5 Super Hub v3 - Automation & Muse Command Center');
   console.log('======================================================');
-  console.log(`  PC Local : http://localhost:${PORT}`);
+  console.log(`  PC Hub   : http://localhost:${PORT}`);
+  console.log(`  Muse Web : http://localhost:${PORT}/muse`);
   for (const u of urls) {
     console.log(`  LAN (${u.iface}): ${u.url}${u.preferred ? '  <-- Mo tren Chrome DT' : ''}`);
   }

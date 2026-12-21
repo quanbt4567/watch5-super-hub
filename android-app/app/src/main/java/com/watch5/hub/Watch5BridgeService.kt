@@ -13,11 +13,13 @@ import android.location.LocationListener
 import android.location.LocationManager
 import android.media.AudioAttributes
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioTrack
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
@@ -64,7 +66,7 @@ class Watch5BridgeService : Service() {
     private val gpsListener = LocationListener { loc ->
         val delta = lastLocation?.distanceTo(loc) ?: 0f
         lastLocation = loc
-        WatchHubEngine.updateGps(loc.speed, delta)
+        WatchHubEngine.updateLocation(loc.latitude, loc.longitude, loc.speed, delta)
     }
 
     private val engineListener: () -> Unit = {
@@ -85,6 +87,9 @@ class Watch5BridgeService : Service() {
         WatchHubEngine.addListener(engineListener)
         WatchHubEngine.onWatchNotificationRequest = { title, body ->
             postAlertNotification(title, body)
+        }
+        WatchHubEngine.onMusicPassthroughRequest = { btn ->
+            mainHandler.post { dispatchPhoneMusicKey(btn) }
         }
 
         startForeground(NOTIF_ID, buildMediaNotification(WatchHubEngine.getDisplay()))
@@ -168,6 +173,30 @@ class Watch5BridgeService : Service() {
             })
             setPlaybackState(buildPlaybackState(PlaybackStateCompat.STATE_PLAYING))
             isActive = true
+        }
+    }
+
+    private fun dispatchPhoneMusicKey(btn: String) {
+        val keyCode = when (btn) {
+            "prev" -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+            "next" -> KeyEvent.KEYCODE_MEDIA_NEXT
+            else -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+        }
+        try {
+            val am = getSystemService(AUDIO_SERVICE) as AudioManager
+            // Temporarily deactivate our MediaSession so Android routes the key to Spotify / YouTube Music / Zing MP3
+            if (::mediaSession.isInitialized) mediaSession.isActive = false
+            val now = SystemClock.uptimeMillis()
+            am.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0))
+            am.dispatchMediaKeyEvent(KeyEvent(now, now + 20, KeyEvent.ACTION_UP, keyCode, 0))
+            mainHandler.postDelayed({
+                if (WatchHubEngine.isServiceRunning && ::mediaSession.isInitialized) {
+                    mediaSession.isActive = true
+                    pushMetadataAndNotification()
+                }
+            }, 300L)
+        } catch (e: Exception) {
+            WatchHubEngine.addLog("Loi dieu khien nhac DT: ${e.message}")
         }
     }
 
@@ -365,15 +394,25 @@ class Watch5BridgeService : Service() {
     }
 
     private fun syncGpsState() {
-        val wantGps = WatchHubEngine.mode == WatchMode.GPS_SPEED && WatchHubEngine.gpsActive
+        val wantGps = (WatchHubEngine.mode == WatchMode.GPS_SPEED && WatchHubEngine.gpsActive) || WatchHubEngine.navActive
         val lm = getSystemService(LOCATION_SERVICE) as? LocationManager ?: return
         if (wantGps && !gpsListening) {
             val hasPerm = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
             if (hasPerm) {
                 try {
+                    // Seed last known location immediately for instant Navigation routing
+                    val known = lm.getLastKnownLocation(LocationManager.GPS_PROVIDER)
+                        ?: lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
+                    if (known != null) {
+                        lastLocation = known
+                        WatchHubEngine.updateLocation(known.latitude, known.longitude, known.speed, 0f)
+                    }
                     lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1200L, 1f, gpsListener, Looper.getMainLooper())
+                    if (lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
+                        lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 4000L, 5f, gpsListener, Looper.getMainLooper())
+                    }
                     gpsListening = true
-                    WatchHubEngine.addLog("GPS Speedometer da bat!")
+                    WatchHubEngine.addLog("GPS/Navigation da bat!")
                 } catch (e: Exception) {
                     WatchHubEngine.addLog("Loi bat GPS: ${e.message}")
                 }
@@ -395,6 +434,7 @@ class Watch5BridgeService : Service() {
         WatchHubEngine.isServiceRunning = false
         WatchHubEngine.removeListener(engineListener)
         WatchHubEngine.onWatchNotificationRequest = null
+        WatchHubEngine.onMusicPassthroughRequest = null
         serviceScope.cancel()
         try {
             silentTrack?.stop()
