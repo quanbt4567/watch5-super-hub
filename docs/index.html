@@ -637,6 +637,74 @@
       flex-wrap: wrap;
       gap: 12px;
     }
+
+    /* Tutorial Video Section */
+    .video-shell {
+      background: var(--surface, #0f172a);
+      border: 1px solid rgba(52, 211, 153, 0.28);
+      border-radius: 22px;
+      padding: 18px;
+      box-shadow: 0 24px 64px rgba(2, 6, 23, 0.45);
+    }
+    .video-frame {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #04070e;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 1px solid rgba(148, 163, 184, 0.16);
+    }
+    .video-frame video {
+      width: 100%;
+      height: 100%;
+      display: block;
+      object-fit: contain;
+      background: #04070e;
+    }
+    .chapter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 14px;
+    }
+    .chapter-btn {
+      background: rgba(15, 23, 42, 0.85);
+      color: var(--ink-soft, #cbd5e1);
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      border-radius: 999px;
+      padding: 7px 13px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+    .chapter-btn:hover {
+      border-color: rgba(52, 211, 153, 0.7);
+      color: #ecfdf5;
+    }
+    .chapter-btn.active {
+      background: rgba(16, 185, 129, 0.18);
+      border-color: #34d399;
+      color: #a7f3d0;
+    }
+    .video-meta-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid rgba(148, 163, 184, 0.14);
+      font-size: 0.86rem;
+      color: var(--ink-soft, #94a3b8);
+    }
+    .video-meta-actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
   </style>
 </head>
 <body>
@@ -647,6 +715,7 @@
         <span>Watch5 Super Hub</span>
       </a>
       <nav class="nav-links">
+        <a href="#tutorial">Video hướng dẫn</a>
         <a href="#architecture">Kiến trúc</a>
         <a href="#features">Tính năng</a>
         <a href="#watchface">Mặt đồng hồ</a>
@@ -668,21 +737,22 @@
           </p>
           <div class="hero-actions">
             <a href="https://github.com/quanbt4567/watch5-super-hub/releases/latest" class="btn btn-primary">Tải APK &amp; Mặt đồng hồ .bin</a>
-            <a href="https://github.com/quanbt4567/watch5-super-hub" class="btn btn-outline">Xem mã nguồn GitHub</a>
+            <a href="#tutorial" class="btn btn-outline">▶ Xem Video hướng dẫn</a>
+            <a href="https://github.com/quanbt4567/watch5-super-hub" class="btn btn-outline">Mã nguồn GitHub</a>
           </div>
 
           <div class="spec-strip">
             <div class="spec-item">
-              <strong>8 ứng dụng cổ tay</strong>
-              <span>Đổi app ngay bằng 3 nút nhạc</span>
+              <strong>13 chế độ cổ tay</strong>
+              <span>Nhấn 4× nút giữa mở Mini-OS</span>
             </div>
             <div class="spec-item">
               <strong>0 quyền Trợ năng</strong>
               <span>An toàn với ứng dụng ngân hàng</span>
             </div>
             <div class="spec-item">
-              <strong>21.4 KB (.bin)</strong>
-              <span>Chuẩn Gen2 DeviceType 3651</span>
+              <strong>4 dòng Active / Lite</strong>
+              <span>Watch 3A • 5A • 5 Lite • 6A</span>
             </div>
           </div>
         </div>
@@ -751,6 +821,44 @@
           <div class="step-slider-wrap" id="wf-slider-wrap">
             <label for="wf-step-slider">Kéo giả lập số bước chân trong ngày:</label>
             <input type="range" id="wf-step-slider" min="0" max="11500" step="250" value="950" />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tutorial Video Section -->
+    <section class="block" id="tutorial">
+      <div class="container">
+        <div class="section-head">
+          <h2>Video hướng dẫn sử dụng chi tiết (Full HD • Có lồng tiếng &amp; phụ đề)</h2>
+          <p>Trực quan hóa 3 khung hình song song: thao tác thật trên điện thoại Android, từng bước cấu hình và mô phỏng hiển thị trực tiếp trên Redmi Watch (2 phút 55 giây).</p>
+        </div>
+
+        <div class="video-shell">
+          <div class="video-frame">
+            <video id="tutorial-video" controls playsinline preload="metadata" poster="media/tutorial-poster.jpg">
+              <source src="media/Watch5SuperHub_HuongDan_FullHD.mp4" type="video/mp4" />
+              <track label="Tiếng Việt" kind="subtitles" srclang="vi" src="media/tutorial-vi.vtt" />
+              Trình duyệt của bạn chưa hỗ trợ phát video HTML5. Hãy tải trực tiếp file MP4 bên dưới.
+            </video>
+          </div>
+
+          <div class="chapter-bar" id="chapter-bar">
+            <button type="button" class="chapter-btn active" data-t="0">0:00 Giới thiệu</button>
+            <button type="button" class="chapter-btn" data-t="14.41">0:14 Bước 1: Kết nối &amp; 3 nút</button>
+            <button type="button" class="chapter-btn" data-t="40.37">0:40 Bước 2: Chọn dòng &amp; ntfy</button>
+            <button type="button" class="chapter-btn" data-t="64.67">1:04 Bước 3: Mặt ĐH CyberDragon</button>
+            <button type="button" class="chapter-btn" data-t="92.99">1:33 Bước 4: 13 Chế độ &amp; Maps</button>
+            <button type="button" class="chapter-btn" data-t="125.37">2:05 Bước 5: Gemini AI &amp; PC</button>
+            <button type="button" class="chapter-btn" data-t="153.58">2:33 Tải về &amp; Cập nhật OTA</button>
+          </div>
+
+          <div class="video-meta-row">
+            <span>Full HD 1920×1080 • 30fps • Lồng tiếng Việt &amp; Phụ đề tích hợp (bấm từng mốc ở trên để tua nhanh)</span>
+            <div class="video-meta-actions">
+              <a href="media/Watch5SuperHub_HuongDan_FullHD.mp4" download class="btn btn-outline" style="padding: 6px 12px; font-size: 0.82rem;">⬇ Tải Video MP4 (9.5 MB)</a>
+              <a href="media/tutorial-vi.vtt" download class="btn btn-outline" style="padding: 6px 12px; font-size: 0.82rem;">⬇ Phụ đề .VTT</a>
+            </div>
           </div>
         </div>
       </div>
@@ -1105,6 +1213,28 @@ python tools/watch_cli.py ask "Duyệt gửi email?" --left Hủy --center Xem -
     updateClock();
     setInterval(updateClock, 15000);
     renderSim();
+
+    // Tutorial Video interactive chapter jump & live highlight
+    const tutVideo = document.getElementById('tutorial-video');
+    const chapterBtns = Array.from(document.querySelectorAll('#chapter-bar .chapter-btn'));
+    if (tutVideo && chapterBtns.length) {
+      chapterBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const t = parseFloat(btn.dataset.t || '0');
+          tutVideo.currentTime = t;
+          tutVideo.play().catch(() => {});
+          chapterBtns.forEach((b) => b.classList.toggle('active', b === btn));
+        });
+      });
+      tutVideo.addEventListener('timeupdate', () => {
+        const cur = tutVideo.currentTime;
+        let activeBtn = chapterBtns[0];
+        for (const btn of chapterBtns) {
+          if (cur >= parseFloat(btn.dataset.t || '0') - 0.15) activeBtn = btn;
+        }
+        chapterBtns.forEach((b) => b.classList.toggle('active', b === activeBtn));
+      });
+    }
   </script>
 </body>
 </html>

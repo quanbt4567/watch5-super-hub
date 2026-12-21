@@ -148,11 +148,11 @@ object AppUpdater {
                                 name.contains("Watch3Active", true) ->
                                     listOf("CyberDragon V2 — Watch 3 Active", "Rồng 5 cấp • CAL/BAT/BPM • Thứ/Ngày VN • °C", "rw3a", "Watch 3 Active • 240×280")
                                 name.contains("Watch6Active", true) ->
-                                    listOf("CyberDragon V2 — Watch 6 Active", "Rồng 5 cấp • CAL/BAT/BPM • Thứ/Ngày VN • °C • WTH/STEP/HR", "rw6a", "Watch 6 Active • 390×450")
+                                    listOf("CyberDragon V2 — Watch 6 Active", "Rồng 5 cấp • CAL/BAT/BPM • Thứ/Ngày VN • °C • SPO2/STEP/HR", "rw6a", "Watch 6 Active • 390×450")
                                 name.contains("Watch5Lite", true) ->
-                                    listOf("CyberDragon V2 — Watch 5 Lite", "Rồng 5 cấp • CAL/BAT/BPM • Thứ/Ngày VN • °C • WTH/STEP/HR", "rw5l", "Watch 5 Lite • 410×502")
+                                    listOf("CyberDragon V2 — Watch 5 Lite", "Rồng 5 cấp • CAL/BAT/BPM • Thứ/Ngày VN • °C • SPO2/STEP/HR", "rw5l", "Watch 5 Lite • 410×502")
                                 name.contains("ProMax", true) || name.contains("Watch5Active", true) || name.contains("_v2", true) ->
-                                    listOf("CyberDragon V2 — Watch 5 Active", "Rồng 5 cấp • CAL/BAT/BPM • Thứ/Ngày VN • °C • WTH/STEP/HR", "rw5a", "Watch 5 Active • 320×385")
+                                    listOf("CyberDragon V2 — Watch 5 Active", "Rồng 5 cấp • CAL/BAT/BPM • Thứ/Ngày VN • °C • SPO2/STEP/HR", "rw5a", "Watch 5 Active • 320×385")
                                 name.contains("CyberDragonHub", true) ->
                                     listOf("CyberDragon V1 — Watch 5 Active (Gốc)", "Bố cục v1 cổ điển gọn nhẹ, đã kiểm chứng ổn định", "rw5a", "Watch 5 Active • 320×385")
                                 else ->

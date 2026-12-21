@@ -12,9 +12,11 @@ android-app/build/
 android-app/app/build/
 android-app/.idea/
 
-# Generated binaries (published via GitHub Releases instead of git bloat)
+# Generated binaries & tutorial videos (published via GitHub Releases instead of git bloat)
 watchface_pack/*.apk
 watchface_pack/*.bin
+watchface_pack/*.mp4
+watchface_pack/*.srt
 watchface_pack/project/output/
 watchface_pack/project_promax_v2/output/
 

@@ -318,6 +318,77 @@ class MainActivity : AppCompatActivity() {
         super.onStart()
         WatchHubEngine.addListener(uiListener)
         renderAll()
+        handleDemoIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleDemoIntent(intent)
+    }
+
+    private fun handleDemoIntent(it: Intent?) {
+        if (it == null) return
+        if (it.hasExtra("demo_mask")) {
+            val mask = it.getBooleanExtra("demo_mask", false)
+            if (mask) {
+                b.etPcUrl.setText("http://192.168.1.100:3456")
+                b.etGeminiKey.setText("AIzaSy••••••••••••••••••••••")
+                b.etNtfyTopic.setText("watch5-demo-channel")
+            } else {
+                b.etPcUrl.setText(WatchHubEngine.pcUrl)
+                b.etGeminiKey.setText(WatchHubEngine.geminiApiKey)
+                b.etNtfyTopic.setText(WatchHubEngine.ntfyTopic)
+            }
+            it.removeExtra("demo_mask")
+        }
+        if (it.hasExtra("demo_tab")) {
+            val tabIdx = it.getIntExtra("demo_tab", 0)
+            val navId = when (tabIdx) {
+                1 -> R.id.nav_apps
+                2 -> R.id.nav_faces
+                3 -> R.id.nav_pc
+                4 -> R.id.nav_settings
+                else -> R.id.nav_watch
+            }
+            b.bottomNav.selectedItemId = navId
+            it.removeExtra("demo_tab")
+        }
+        val filter = it.getStringExtra("demo_filter")
+        if (!filter.isNullOrBlank()) {
+            selectedFaceFilter = filter
+            renderWatchfacesTab()
+            it.removeExtra("demo_filter")
+        }
+        val modeName = it.getStringExtra("demo_mode")
+        if (!modeName.isNullOrBlank()) {
+            WatchMode.values().firstOrNull { m -> m.name.equals(modeName, ignoreCase = true) }?.let { m ->
+                WatchHubEngine.wristMenuOpen = false
+                WatchHubEngine.selectMode(m, announce = false)
+            }
+            it.removeExtra("demo_mode")
+        }
+        val btn = it.getStringExtra("demo_btn")
+        if (!btn.isNullOrBlank()) {
+            when (btn.lowercase()) {
+                "menu" -> WatchHubEngine.openWristMenu()
+                "close_menu" -> { WatchHubEngine.wristMenuOpen = false; WatchHubEngine.notifyChanged() }
+                "prev", "center", "next" -> WatchHubEngine.handleButton(btn.lowercase(), "demo")
+            }
+            it.removeExtra("demo_btn")
+        }
+        if (it.hasExtra("demo_scroll")) {
+            val targetY = it.getIntExtra("demo_scroll", 0)
+            val activeSv = listOf(b.pageWatch, b.pageApps, b.pageFaces, b.pagePc, b.pageSettings)
+                .firstOrNull { v -> v.visibility == View.VISIBLE }
+            activeSv?.post {
+                android.animation.ObjectAnimator.ofInt(activeSv, "scrollY", targetY).apply {
+                    duration = 750L
+                    start()
+                }
+            }
+            it.removeExtra("demo_scroll")
+        }
     }
 
     override fun onResume() {
