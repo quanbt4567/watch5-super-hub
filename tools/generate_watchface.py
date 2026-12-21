@@ -403,7 +403,13 @@ def main():
         except subprocess.TimeoutExpired:
             p.kill()
         if os.path.exists(out_bin):
-            print(f"PROMAX_BIN_READY (UNTOUCHED COMPILER OUTPUT): {out_bin} ({os.path.getsize(out_bin)} bytes)")
+            # Safe unique 9-digit Xiaomi ID at 0x28 (no header CRC in Gen2 bin) so V2 installs alongside V1 without needing to delete V1!
+            raw = bytearray(open(out_bin, "rb").read())
+            if raw[0x28:0x28 + 9] == b"167210065":
+                raw[0x28:0x28 + 9] = b"167210099"
+                with open(out_bin, "wb") as f:
+                    f.write(raw)
+            print(f"PROMAX_BIN_READY (SAFE V0 + UNIQUE ID): {out_bin} ({os.path.getsize(out_bin)} bytes), ID={raw[0x28:0x28+9].decode('ascii')}")
         else:
             print("ERROR: bin not produced")
 
