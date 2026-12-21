@@ -644,12 +644,14 @@ object WatchHubEngine {
     fun handleButton(btn: String, source: String = "watch") {
         val now = System.currentTimeMillis()
         // 1) Easy 4x Center Tap within 2.8s -> Always return to Mini-OS Menu!
+        // (MUSIC_PASS cần 5 lần vì ⏯ play/pause hay bị bấm nhiều lần)
         if (btn == "center" && activeApproval == null) {
             centerTapTimes.addLast(now)
             while (centerTapTimes.isNotEmpty() && now - centerTapTimes.first() > 2800L) {
                 centerTapTimes.removeFirst()
             }
-            if (centerTapTimes.size >= 4) {
+            val needed = if (mode == WatchMode.MUSIC_PASS) 5 else 4
+            if (centerTapTimes.size >= needed) {
                 centerTapTimes.clear()
                 lastBtn = null
                 openWristMenu()
@@ -660,7 +662,9 @@ object WatchHubEngine {
         }
 
         // 2) Optional Wrist Mini-OS Combo: << then >> within 950ms
+        // (Tắt trong MUSIC_PASS: ⏮→⏭ là lệnh chuyển bài hợp lệ)
         if (activeApproval == null && !wristMenuOpen && comboMenuEnabled &&
+            mode != WatchMode.MUSIC_PASS &&
             btn == "next" && lastBtn == "prev" && (now - lastBtnAt) < 950L
         ) {
             lastBtn = null
@@ -1490,6 +1494,7 @@ object WatchHubEngine {
             "center" -> 1
             else -> 2
         }
+        var resultLine = ""
         if (pick == mathCorrectIdx) {
             mathStreak += 1
             if (mathStreak > mathBestStreak) {
@@ -1497,15 +1502,15 @@ object WatchHubEngine {
                 prefs?.edit()?.putInt("math_best_streak", mathBestStreak)?.apply()
             }
             mathLastResult = "Chính xác! Chuỗi $mathStreak (Kỷ lục: $mathBestStreak)"
-            if (mathStreak > 0 && mathStreak % 5 == 0) {
-                pushWatchAlert("Speed Math: Chuỗi $mathStreak!", "Bạn đã giải đúng $mathStreak câu liên tiếp (Kỷ lục: $mathBestStreak)!", "default", "trophy")
-            }
+            resultLine = "✅ Đúng! Chuỗi $mathStreak (Kỷ lục $mathBestStreak)"
         } else {
             val rightAns = mathChoices[mathCorrectIdx]
             mathLastResult = "Sai rồi! Đáp án đúng là $rightAns (Chuỗi đạt $mathStreak)"
+            resultLine = "❌ Sai! Đáp án đúng: $rightAns"
             mathStreak = 0
         }
         nextMathQuestion()
+        pushWatchAlert("🧮 $mathExpr", "$resultLine\n⏮ ${mathChoices[0]}  •  ⏯ ${mathChoices[1]}  •  ⏭ ${mathChoices[2]}", "high", "abacus")
         notifyChanged()
     }
 

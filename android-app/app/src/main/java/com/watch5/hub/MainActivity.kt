@@ -534,7 +534,7 @@ class MainActivity : AppCompatActivity() {
             b.tvServiceSub.text = "Chạm Bật để đồng bộ lên Redmi Watch 5"
             b.btnToggleService.text = "Bật"
             b.btnToggleService.backgroundTintList = ColorStateList.valueOf(getColor(R.color.accent))
-            b.btnToggleService.setTextColor(Color.parseColor("#041B11"))
+            b.btnToggleService.setTextColor(Color.parseColor("#161C0F"))
 
             b.tvWatchBt.text = "CHỜ KẾT NỐI"
             b.tvWatchBt.setTextColor(getColor(R.color.text_muted))
@@ -1777,9 +1777,9 @@ class MainActivity : AppCompatActivity() {
             b.tvUpdateStatus.setTextColor(getColor(R.color.accent_bright))
             b.btnCheckUpdate.text = "Tải & Cài đặt ${rel.tagName}"
             b.btnCheckUpdate.setIconResource(R.drawable.ic_download)
-            b.btnCheckUpdate.iconTint = ColorStateList.valueOf(Color.parseColor("#041B11"))
+            b.btnCheckUpdate.iconTint = ColorStateList.valueOf(Color.parseColor("#161C0F"))
             b.btnCheckUpdate.backgroundTintList = ColorStateList.valueOf(getColor(R.color.accent))
-            b.btnCheckUpdate.setTextColor(Color.parseColor("#041B11"))
+            b.btnCheckUpdate.setTextColor(Color.parseColor("#161C0F"))
         } else {
             b.updateBanner.visibility = View.GONE
             if (!AppUpdater.isDownloading) {
@@ -2112,7 +2112,7 @@ HƯỚNG DẪN SỬ DỤNG 14 CHẾ ĐỘ:
             insetBottom = 0
             if (primary) {
                 backgroundTintList = ColorStateList.valueOf(getColor(R.color.accent))
-                setTextColor(Color.parseColor("#041B11"))
+                setTextColor(Color.parseColor("#161C0F"))
             } else {
                 setTextColor(getColor(R.color.text_primary))
                 strokeColor = ColorStateList.valueOf(getColor(R.color.border_bright))

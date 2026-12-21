@@ -82,7 +82,7 @@ class OnboardingActivity : AppCompatActivity() {
         btnNext = MaterialButton(this).apply {
             text = "Tiếp theo"
             isAllCaps = false
-            setTextColor(Color.parseColor("#041B11"))
+            setTextColor(Color.parseColor("#161C0F"))
             backgroundTintList = ContextCompat.getColorStateList(this@OnboardingActivity, R.color.accent)
             layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f)
             setOnClickListener { nextPage() }

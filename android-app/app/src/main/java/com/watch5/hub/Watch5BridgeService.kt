@@ -170,6 +170,12 @@ class Watch5BridgeService : Service() {
         startOneSecondTicker()
         startSseLoop()
         WatchHubEngine.addLog("Foreground MediaSession Service da khoi chay!")
+
+        // Đăng ký MediaController callback — thử ngay và retry sau 2s
+        // (NotificationListenerService có thể chưa kịp connect)
+        mainHandler.post { setupMediaControllerCallback() }
+        mainHandler.postDelayed({ setupMediaControllerCallback() }, 2000L)
+        mainHandler.postDelayed({ setupMediaControllerCallback() }, 5000L)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

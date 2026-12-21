@@ -2,7 +2,7 @@
 <resources>
     <style name="Theme.Watch5Hub" parent="Theme.Material3.Dark.NoActionBar">
         <item name="colorPrimary">@color/accent</item>
-        <item name="colorOnPrimary">#041B11</item>
+        <item name="colorOnPrimary">#161C0F</item>
         <item name="colorSecondary">@color/cobalt</item>
         <item name="colorSurface">@color/surface</item>
         <item name="colorSurfaceVariant">@color/surface_2</item>
