@@ -37,6 +37,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var b: ActivityMainBinding
     private var updateBannerDismissed = false
+    private var selectedFaceFilter: String = "all"
     private var downloadDialog: AlertDialog? = null
     private var downloadDialogBar: ProgressBar? = null
     private var downloadDialogText: TextView? = null
@@ -249,6 +250,8 @@ class MainActivity : AppCompatActivity() {
         }
         b.btnAddReminder.setOnClickListener { showAddReminderDialog() }
         b.btnModeGuide.setOnClickListener { showAllModesGuideDialog() }
+        b.btnSelectWatchModel.setOnClickListener { showWatchModelPicker() }
+        selectedFaceFilter = if (WatchHubEngine.watchModel == WatchDeviceModel.OTHER) "all" else WatchHubEngine.watchModel.id
 
         b.swAsciiSafe.setOnCheckedChangeListener { _, checked ->
             WatchHubEngine.saveSettings(b.etPcUrl.text.toString(), checked, b.swComboMenu.isChecked)
@@ -361,6 +364,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun renderAll() {
+        // Top subtitle & selected watch model badge
+        val ver = AppUpdater.getCurrentVersionName(this)
+        b.tvSubtitle.text = "${WatchHubEngine.watchModel.label} • v$ver"
+        b.btnSelectWatchModel.text = "Dòng đồng hồ: ${WatchHubEngine.watchModel.label} (${WatchHubEngine.watchModel.res})"
+
         // Service Status & Hero Card
         if (WatchHubEngine.isServiceRunning) {
             b.tvServicePill.text = "● LIVE"
@@ -1004,27 +1012,76 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
+    private fun showWatchModelPicker() {
+        val models = WatchDeviceModel.values()
+        val labels = models.map { "${it.label} (${it.res})" }.toTypedArray()
+        val curIdx = models.indexOf(WatchHubEngine.watchModel).coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle("Chọn dòng Redmi Watch của bạn")
+            .setSingleChoiceItems(labels, curIdx) { dialog, which ->
+                val chosen = models[which]
+                WatchHubEngine.saveWatchModel(chosen)
+                selectedFaceFilter = if (chosen == WatchDeviceModel.OTHER) "all" else chosen.id
+                renderAll()
+                dialog.dismiss()
+            }
+            .setNegativeButton("Đóng", null)
+            .show()
+    }
+
     private fun renderWatchfacesTab() {
+        // 1. Model filter chips
+        val strip = b.faceModelFilterStrip
+        strip.removeAllViews()
+        val filters = listOf(
+            "all" to "Tất cả",
+            "rw3a" to "Watch 3 Active",
+            "rw5a" to "Watch 5 Active",
+            "rw5l" to "Watch 5 Lite",
+            "rw6a" to "Watch 6 Active"
+        )
+        filters.forEach { (fid, flabel) ->
+            val active = selectedFaceFilter == fid
+            strip.addView(TextView(this).apply {
+                text = flabel
+                textSize = 12f
+                setTypeface(null, if (active) Typeface.BOLD else Typeface.NORMAL)
+                setTextColor(if (active) getColor(R.color.accent_bright) else getColor(R.color.text_secondary))
+                setBackgroundResource(if (active) R.drawable.bg_pill_live else R.drawable.bg_pill)
+                setPadding(dp(12), dp(7), dp(12), dp(7))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { marginEnd = dp(8) }
+                setOnClickListener {
+                    selectedFaceFilter = fid
+                    renderWatchfacesTab()
+                }
+            })
+        }
+
         val box = b.watchfacesContainer
         box.removeAllViews()
 
         val rel = AppUpdater.latestRelease
-        val faces = if (rel != null && rel.watchfaces.isNotEmpty()) {
-            b.tvFacesHint.text = "Đang hiển thị ${rel.watchfaces.size} mặt đồng hồ từ bản ${rel.tagName} (tự động cập nhật khi có mẫu mới)."
+        val allFaces = if (rel != null && rel.watchfaces.isNotEmpty()) {
             rel.watchfaces
         } else {
-            // Built-in default entry pointing to latest GitHub release download so it works immediately even offline/before API check
-            val fallbackUrl = "https://github.com/${AppUpdater.REPO_OWNER}/${AppUpdater.REPO_NAME}/releases/latest/download/CyberDragonProMax_v2.bin"
+            val baseDl = "https://github.com/${AppUpdater.REPO_OWNER}/${AppUpdater.REPO_NAME}/releases/latest/download"
             listOf(
-                WatchfaceAsset(
-                    fileName = "CyberDragonProMax_v2.bin",
-                    title = "CyberDragon V2 (An toàn v0)",
-                    subtitle = "Rồng tiến hóa 5 cấp • Thứ/Ngày VN • [BT] • °C • 3 nút WTH/STEP/HR (ID 167210089)",
-                    downloadUrl = fallbackUrl,
-                    sizeBytes = 19660L,
-                    tagVersion = "v2.4.0"
-                )
+                WatchfaceAsset("CyberDragonProMax_v2.bin", "CyberDragon V2 — Watch 5 Active", "Rồng 5 cấp • CAL/BAT/BPM • Thứ/Ngày VN • °C • WTH/STEP/HR", "$baseDl/CyberDragonProMax_v2.bin", 19404L, "v2.5.0", "rw5a", "Watch 5 Active • 320×385"),
+                WatchfaceAsset("CyberDragonV2_Watch3Active.bin", "CyberDragon V2 — Watch 3 Active", "Rồng 5 cấp • CAL/BAT/BPM • Thứ/Ngày VN • °C", "$baseDl/CyberDragonV2_Watch3Active.bin", 26344L, "v2.5.0", "rw3a", "Watch 3 Active • 240×280"),
+                WatchfaceAsset("CyberDragonV2_Watch5Lite.bin", "CyberDragon V2 — Watch 5 Lite", "Rồng 5 cấp • CAL/BAT/BPM • Thứ/Ngày VN • °C • WTH/STEP/HR", "$baseDl/CyberDragonV2_Watch5Lite.bin", 26668L, "v2.5.0", "rw5l", "Watch 5 Lite • 410×502"),
+                WatchfaceAsset("CyberDragonV2_Watch6Active.bin", "CyberDragon V2 — Watch 6 Active", "Rồng 5 cấp • CAL/BAT/BPM • Thứ/Ngày VN • °C • WTH/STEP/HR", "$baseDl/CyberDragonV2_Watch6Active.bin", 17262L, "v2.5.0", "rw6a", "Watch 6 Active • 390×450")
             )
+        }
+
+        val faces = if (selectedFaceFilter == "all") allFaces else allFaces.filter { it.modelId == selectedFaceFilter || it.modelId == "all" }
+        b.tvFacesHint.text = "Hiển thị ${faces.size}/${allFaces.size} mặt đồng hồ • Chọn đúng dòng máy để đảm bảo đúng độ phân giải màn hình."
+
+        if (faces.isEmpty()) {
+            box.addView(makeSubText("Chưa có mặt đồng hồ nào cho bộ lọc này. Chọn \"Tất cả\" hoặc bấm Làm mới."))
+            return
         }
 
         faces.forEach { face ->
@@ -1037,8 +1094,8 @@ class MainActivity : AppCompatActivity() {
                     LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply { bottomMargin = dp(12) }
 
-                addView(makeCardHeader(face.title, "${face.fileName} • ${AppUpdater.formatSizeKb(face.sizeBytes)} • ${face.tagVersion}", R.drawable.ic_nav_faces, "#10B981"))
-                addView(makeSubText(face.subtitle, getColor(R.color.text_secondary)))
+                addView(makeCardHeader(face.title, "${face.modelBadge} • ${AppUpdater.formatSizeKb(face.sizeBytes)}", R.drawable.ic_nav_faces, "#10B981"))
+                addView(makeSubText("${face.subtitle}\nFile: ${face.fileName}", getColor(R.color.text_secondary)))
 
                 val row = makeRow()
                 row.addView(makeBtn("Lưu vào Downloads", true) {

@@ -610,10 +610,23 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:layout_marginBottom="14dp"
-                    android:text="Tự động đồng bộ các mặt đồng hồ Gen2 (320×385) mới nhất từ GitHub Releases — tải về hoặc mở thẳng bằng Notify for Xiaomi / Gadgetbridge."
+                    android:layout_marginBottom="10dp"
+                    android:text="Chọn đúng dòng Redmi Watch Active của bạn để tải file .bin đúng độ phân giải màn hình."
                     android:textColor="@color/text_muted"
                     android:textSize="12sp" />
+
+                <HorizontalScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="12dp"
+                    android:scrollbars="none">
+
+                    <LinearLayout
+                        android:id="@+id/faceModelFilterStrip"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal" />
+                </HorizontalScrollView>
 
                 <LinearLayout
                     android:id="@+id/watchfacesContainer"
@@ -1320,6 +1333,19 @@
                         android:textColor="@color/text_primary"
                         android:textSize="15sp"
                         android:textStyle="bold" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnSelectWatchModel"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="44dp"
+                        android:layout_marginTop="10dp"
+                        android:text="Dòng đồng hồ: Redmi Watch 5 Active (320×385)"
+                        android:textAllCaps="false"
+                        android:textColor="@color/accent_bright"
+                        android:textSize="12.5sp"
+                        app:cornerRadius="12dp"
+                        app:strokeColor="@color/accent" />
 
                     <com.google.android.material.switchmaterial.SwitchMaterial
                         android:id="@+id/swAsciiSafe"

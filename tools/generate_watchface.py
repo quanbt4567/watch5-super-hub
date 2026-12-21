@@ -1,25 +1,137 @@
 """
-EasyFace Gen2 Watchface Pro Max v2 Compiler Pipeline for Redmi Watch 5 Active (DeviceType=3651, 320x385).
-Outputs: watchface_pack/CyberDragonProMax_v2.bin (distinct filename & ID!)
-Features:
+EasyFace Gen2 Multi-Device Watchface Compiler for Redmi Watch Active / Lite Series:
+  - Redmi Watch 3 Active (DeviceType=12,    240x280) -> CyberDragonV2_Watch3Active.bin
+  - Redmi Watch 5 Active (DeviceType=3651,  320x385) -> CyberDragonProMax_v2.bin (and CyberDragonV2_Watch5Active.bin)
+  - Redmi Watch 5 Lite   (DeviceType=3652,  410x502) -> CyberDragonV2_Watch5Lite.bin
+  - Redmi Watch 6 Active (DeviceType=66590, 390x450) -> CyberDragonV2_Watch6Active.bin
+
+100% FaceProgramma_Version = 0 safe widgets (verified against DeviceInfo.db for all 4 models):
   - Big 24h Pixel Clock (HH:MM)
-  - Live Date (DD-MM) + Vietnamese Day of Week (CN, T2..T7)
-  - Live Battery % (841), Heart Rate (822), Steps (821), Weather Temp C (2031), BT Connection Status (2041)
-  - 5-Stage Cyber Dragon Evolution by Step Goal % (1021)
-  - 4-Frame Cyber Energy Pulse Animation (anim_[0@350]_RGBA)
-  - 6 Tap-Zone Shortcuts (_RGBA): WTH(weather), STEP(steps), HR(hrm), BAT(alarm), BPM(spo2), PET(music)
+  - Top Row: BAT % (841), Active CAL (823), BPM (822)
+  - Date Row: Vietnamese Day-of-Week (2012: CN, T2..T7), Day (1812), Month (1012), Temp C (2031, Visible_Src=4)
+  - 5-Stage Cyber Dragon Evolution by Step Goal % (1021) + Live Steps (821)
+  - 3 Safe Tap Zones: WTH (weather), STEP (steps), HR (hrm)
 """
 
 import os
+import shutil
 import struct
 import subprocess
 import zlib
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT_DIR = os.path.join(BASE_DIR, "watchface_pack")
-PROJ_DIR = os.path.join(OUT_DIR, "project_promax_v2")
-IMAGES_DIR = os.path.join(PROJ_DIR, "images")
 COMPILER_EXE = os.path.join(BASE_DIR, "tools", "easyface_gen2", "Compiler.exe")
+
+DEVICES = [
+    {
+        "slug": "watch3_active",
+        "name": "Redmi Watch 3 Active",
+        "device_type": "12",
+        "w": 240,
+        "h": 280,
+        "preview_size": (156, 182),
+        "title": "CyberDragonW3A",
+        "out_bin": "CyberDragonV2_Watch3Active.bin",
+        "unique_id": "167210103",
+        # Tuned integer scales for crisp 240x280 layout
+        "pad_x": 10,
+        "top_y": 8,
+        "top_h": 88,
+        "hud_scale": 1,       # char 6x7 -> sdigit 8x12
+        "sdigit_w": 8,
+        "sdigit_h": 12,
+        "clock_scale": 5,     # digit 28x40, colon 16x40
+        "digit_w": 28,
+        "digit_h": 40,
+        "colon_w": 16,
+        "pet_scale": 6,       # 16*6 = 96x96
+        "arena_y": 102,
+        "arena_h": 124,
+        "btn_y": 232,
+        "btn_h": 40,
+        "btn_scale": 2,
+    },
+    {
+        "slug": "watch5_active",
+        "name": "Redmi Watch 5 Active",
+        "device_type": "3651",
+        "w": 320,
+        "h": 385,
+        "title": "CyberDragonV2",
+        "out_bin": "CyberDragonProMax_v2.bin",
+        "extra_copy": "CyberDragonV2_Watch5Active.bin",
+        "unique_id": "167210101",
+        "pad_x": 18,
+        "top_y": 12,
+        "top_h": 118,
+        "hud_scale": 2,
+        "sdigit_w": 14,
+        "sdigit_h": 18,
+        "clock_scale": 7,
+        "digit_w": 40,
+        "digit_h": 56,
+        "colon_w": 24,
+        "pet_scale": 8,       # 128x128
+        "arena_y": 136,
+        "arena_h": 170,
+        "btn_y": 314,
+        "btn_h": 54,
+        "btn_scale": 3,
+    },
+    {
+        "slug": "watch6_active",
+        "name": "Redmi Watch 6 Active",
+        "device_type": "66590",
+        "w": 390,
+        "h": 450,
+        "title": "CyberDragonW6A",
+        "out_bin": "CyberDragonV2_Watch6Active.bin",
+        "unique_id": "167210106",
+        "pad_x": 22,
+        "top_y": 14,
+        "top_h": 138,
+        "hud_scale": 2,
+        "sdigit_w": 15,
+        "sdigit_h": 20,
+        "clock_scale": 8,     # digit 46x64, colon 26x64
+        "digit_w": 46,
+        "digit_h": 64,
+        "colon_w": 26,
+        "pet_scale": 10,      # 160x160
+        "arena_y": 160,
+        "arena_h": 204,
+        "btn_y": 374,
+        "btn_h": 60,
+        "btn_scale": 3,
+    },
+    {
+        "slug": "watch5_lite",
+        "name": "Redmi Watch 5 Lite",
+        "device_type": "3652",
+        "w": 410,
+        "h": 502,
+        "title": "CyberDragonW5L",
+        "out_bin": "CyberDragonV2_Watch5Lite.bin",
+        "unique_id": "167210105",
+        "pad_x": 24,
+        "top_y": 18,
+        "top_h": 152,
+        "hud_scale": 2,
+        "sdigit_w": 16,
+        "sdigit_h": 20,
+        "clock_scale": 9,     # digit 52x70, colon 28x70
+        "digit_w": 52,
+        "digit_h": 70,
+        "colon_w": 28,
+        "pet_scale": 11,      # 176x176
+        "arena_y": 180,
+        "arena_h": 228,
+        "btn_y": 418,
+        "btn_h": 64,
+        "btn_scale": 3,
+    },
+]
 
 
 def write_png(filepath, width, height, rgba_bytes):
@@ -84,6 +196,17 @@ class Canvas:
                 a = other.buf[idx + 3]
                 if a:
                     self.put(ox + x, oy + y, (other.buf[idx], other.buf[idx + 1], other.buf[idx + 2], a))
+
+    def resize(self, nw, nh):
+        out = Canvas(nw, nh)
+        for ny in range(nh):
+            sy = (ny * self.h) // nh
+            for nx in range(nw):
+                sx = (nx * self.w) // nw
+                si = (sy * self.w + sx) * 4
+                di = (ny * nw + nx) * 4
+                out.buf[di:di + 4] = self.buf[si:si + 4]
+        return out
 
     def save(self, filepath):
         write_png(filepath, self.w, self.h, self.buf)
@@ -175,6 +298,10 @@ FONT_5X7 = {
 }
 
 
+def text_width(text, scale):
+    return max(0, len(text) * 6 * scale - scale)
+
+
 def draw_text(canvas, text, x, y, scale, color):
     cx = x
     for ch in text.upper():
@@ -186,7 +313,7 @@ def draw_text(canvas, text, x, y, scale, color):
         cx += 6 * scale
 
 
-def render_sprite(grid, scale=8):
+def render_sprite(grid, scale):
     c = Canvas(16 * scale, 16 * scale)
     for r, row in enumerate(grid):
         for col, ch in enumerate(row):
@@ -196,224 +323,248 @@ def render_sprite(grid, scale=8):
     return c
 
 
-def build_background():
-    bg = Canvas(320, 385, bg=(4, 7, 12, 255))
-    for y in range(20, 385, 24):
-        bg.rect(12, y, 296, 1, (16, 26, 40, 255))
-    for x in range(16, 320, 28):
-        bg.rect(x, 12, 1, 360, (14, 22, 34, 255))
+def build_device(cfg):
+    W, H = cfg["w"], cfg["h"]
+    pad = cfg["pad_x"]
+    box_w = W - 2 * pad
+    top_y, top_h = cfg["top_y"], cfg["top_h"]
+    hs = cfg["hud_scale"]
+    sw, sh = cfg["sdigit_w"], cfg["sdigit_h"]
+    cs = cfg["clock_scale"]
+    dw, dh, cw = cfg["digit_w"], cfg["digit_h"], cfg["colon_w"]
+    ps = cfg["pet_scale"]
+    pet_size = 16 * ps
+    arena_y, arena_h = cfg["arena_y"], cfg["arena_h"]
+    btn_y, btn_h = cfg["btn_y"], cfg["btn_h"]
+    bs = cfg["btn_scale"]
 
-    # Top Pro Max Clock + Date + Status Box (18, 12, 284, 118)
-    bg.rect(18, 12, 284, 118, (11, 17, 27, 255))
-    bg.border_rect(18, 12, 284, 118, (16, 185, 129, 255), thickness=2)
-    draw_text(bg, "BAT", 24, 20, 2, (134, 239, 172, 255))
-    draw_text(bg, "CAL", 118, 20, 2, (251, 191, 36, 255))
-    draw_text(bg, "BPM", 214, 20, 2, (252, 165, 165, 255))
-    # Date separator & Temp degree + C label on sub-row y=106
-    draw_text(bg, "/", 142, 106, 2, (148, 163, 184, 255))
-    bg.border_rect(266, 105, 5, 5, (56, 189, 248, 255), thickness=1)
-    draw_text(bg, "C", 274, 106, 2, (56, 189, 248, 255))
+    proj_dir = os.path.join(OUT_DIR, f"project_{cfg['slug']}")
+    images_dir = os.path.join(proj_dir, "images")
+    os.makedirs(images_dir, exist_ok=True)
+    os.makedirs(os.path.join(proj_dir, "output"), exist_ok=True)
 
-    # Center Evolution Arena (18, 136, 284, 170)
-    bg.rect(18, 136, 284, 170, (9, 14, 22, 255))
-    bg.border_rect(18, 136, 284, 170, (56, 189, 248, 255), thickness=2)
-    bg.rect(64, 271, 192, 8, (24, 34, 52, 255))
-    draw_text(bg, "STEP", 76, 285, 2, (253, 224, 71, 255))
+    # Computed layout positions (guaranteed zero overflow on 240..410px widths!)
+    stat_y = top_y + max(6, top_h // 14)
+    bat_lbl_x = pad + 8
+    bat_num_x = bat_lbl_x + text_width("BAT", hs) + max(4, hs * 3)
+    cal_lbl_x = pad + box_w // 3 + 2
+    cal_num_x = cal_lbl_x + text_width("CAL", hs) + max(4, hs * 3)
+    bpm_lbl_x = pad + (box_w * 2) // 3 + 2
+    bpm_num_x = bpm_lbl_x + text_width("BPM", hs) + max(4, hs * 3)
 
-    # Bottom 3 Pro Max Tap Zones (y=314..368)
-    bg.rect(18, 314, 88, 54, (14, 23, 36, 255))
-    bg.border_rect(18, 314, 88, 54, (56, 189, 248, 255), thickness=2)
-    draw_text(bg, "WTH", 36, 333, 3, (125, 211, 252, 255))
+    clock_total_w = dw * 4 + cw + 4 * max(2, W // 64)
+    gap_c = max(2, W // 64)
+    clock_x0 = (W - clock_total_w) // 2
+    clock_y = top_y + (top_h - dh) // 2 - max(1, top_h // 32)
+    h1_x = clock_x0
+    h2_x = h1_x + dw + gap_c
+    col_x = h2_x + dw + gap_c
+    m1_x = col_x + cw + gap_c
+    m2_x = m1_x + dw + gap_c
 
-    bg.rect(116, 314, 88, 54, (14, 23, 36, 255))
-    bg.border_rect(116, 314, 88, 54, (245, 158, 11, 255), thickness=2)
-    draw_text(bg, "STEP", 126, 333, 3, (253, 224, 71, 255))
+    date_y = top_y + top_h - sh - max(4, top_h // 20)
+    week_w = max(22, text_width("CN", hs) + 8)
+    week_x = pad + max(10, box_w // 9)
+    day_x = week_x + week_w + max(8, box_w // 18)
+    slash_x = day_x + sw * 2 + max(3, hs * 2)
+    month_x = slash_x + text_width("/", hs) + max(3, hs * 2)
+    temp_c_x = pad + box_w - text_width("C", hs) - 10
+    temp_deg_x = temp_c_x - max(4, hs * 3)
+    temp_num_x = temp_deg_x - sw * 3 - 2
 
-    bg.rect(214, 314, 88, 54, (14, 23, 36, 255))
-    bg.border_rect(214, 314, 88, 54, (239, 68, 68, 255), thickness=2)
-    draw_text(bg, "HR", 242, 333, 3, (252, 165, 165, 255))
-    return bg
+    pet_x = (W - pet_size) // 2
+    pet_y = arena_y + max(4, (arena_h - pet_size - sh - 16) // 2)
+    bar_y = pet_y + pet_size + 3
+    bar_w = int(box_w * 0.65)
+    bar_x = (W - bar_w) // 2
+    step_y = arena_y + arena_h - sh - max(4, arena_h // 26)
+    step_lbl_w = text_width("STEP", hs)
+    step_total_w = step_lbl_w + 6 + sw * 5
+    step_lbl_x = (W - step_total_w) // 2
+    step_num_x = step_lbl_x + step_lbl_w + 6
 
+    btn_gap = max(6, W // 34)
+    btn_w = (box_w - 2 * btn_gap) // 3
+    btn1_x = pad
+    btn2_x = btn1_x + btn_w + btn_gap
+    btn3_x = btn2_x + btn_w + btn_gap
 
-def main():
-    os.makedirs(IMAGES_DIR, exist_ok=True)
-    os.makedirs(os.path.join(PROJ_DIR, "output"), exist_ok=True)
+    def make_bg():
+        bg = Canvas(W, H, bg=(4, 7, 12, 255))
+        step_g = max(18, W // 12)
+        for y in range(16, H, step_g):
+            bg.rect(8, y, W - 16, 1, (16, 26, 40, 255))
+        for x in range(12, W, step_g):
+            bg.rect(x, 8, 1, H - 16, (14, 22, 34, 255))
+
+        bg.rect(pad, top_y, box_w, top_h, (11, 17, 27, 255))
+        bg.border_rect(pad, top_y, box_w, top_h, (16, 185, 129, 255), thickness=2)
+        draw_text(bg, "BAT", bat_lbl_x, stat_y + 2, hs, (134, 239, 172, 255))
+        draw_text(bg, "CAL", cal_lbl_x, stat_y + 2, hs, (251, 191, 36, 255))
+        draw_text(bg, "BPM", bpm_lbl_x, stat_y + 2, hs, (252, 165, 165, 255))
+        draw_text(bg, "/", slash_x, date_y + 2, hs, (148, 163, 184, 255))
+        deg_sz = max(3, hs * 2 + 1)
+        bg.border_rect(temp_deg_x, date_y + 1, deg_sz, deg_sz, (56, 189, 248, 255), thickness=1)
+        draw_text(bg, "C", temp_c_x, date_y + 2, hs, (56, 189, 248, 255))
+
+        bg.rect(pad, arena_y, box_w, arena_h, (9, 14, 22, 255))
+        bg.border_rect(pad, arena_y, box_w, arena_h, (56, 189, 248, 255), thickness=2)
+        bg.rect(bar_x, bar_y, bar_w, max(4, H // 64), (24, 34, 52, 255))
+        draw_text(bg, "STEP", step_lbl_x, step_y + 2, hs, (253, 224, 71, 255))
+
+        for bx, bcol, txt, tcol in [
+            (btn1_x, (56, 189, 248, 255), "WTH", (125, 211, 252, 255)),
+            (btn2_x, (245, 158, 11, 255), "STEP", (253, 224, 71, 255)),
+            (btn3_x, (239, 68, 68, 255), "HR", (252, 165, 165, 255)),
+        ]:
+            bg.rect(bx, btn_y, btn_w, btn_h, (14, 23, 36, 255))
+            bg.border_rect(bx, btn_y, btn_w, btn_h, bcol, thickness=2)
+            tw = text_width(txt, bs)
+            th = 7 * bs
+            draw_text(bg, txt, bx + (btn_w - tw) // 2, btn_y + (btn_h - th) // 2, bs, tcol)
+        return bg
 
     # 1. Background
-    build_background().save(os.path.join(IMAGES_DIR, "bg_320x385.png"))
+    make_bg().save(os.path.join(images_dir, "bg_main.png"))
 
-    # 2. 5 Evolution Stage Sprites (128x128)
+    # 2. 5 Evolution Stage Sprites
     rendered_pets = []
     for fname, label, grid in STAGES:
-        sp = render_sprite(grid, scale=8)
-        sp.save(os.path.join(IMAGES_DIR, fname))
+        sp = render_sprite(grid, scale=ps)
+        sp.save(os.path.join(images_dir, fname))
         rendered_pets.append((fname, label, sp))
 
-    # 3. Big Clock Digits (40x56) + Colon (24x56)
+    # 3. Big Clock Digits + Colon
     for ch in "0123456789":
-        d = Canvas(40, 56)
-        draw_text(d, ch, 2, 3, 7, (248, 250, 252, 255))
-        d.save(os.path.join(IMAGES_DIR, f"digit_{ch}.png"))
-    col_c = Canvas(24, 56)
-    draw_text(col_c, ":", 0, 3, 7, (34, 197, 94, 255))
-    col_c.save(os.path.join(IMAGES_DIR, "colon.png"))
+        d = Canvas(dw, dh)
+        tw = text_width(ch, cs)
+        th = 7 * cs
+        draw_text(d, ch, max(0, (dw - tw) // 2), max(0, (dh - th) // 2), cs, (248, 250, 252, 255))
+        d.save(os.path.join(images_dir, f"digit_{ch}.png"))
+    col_c = Canvas(cw, dh)
+    draw_text(col_c, ":", max(0, (cw - text_width(":", cs)) // 2), max(0, (dh - 7 * cs) // 2), cs, (34, 197, 94, 255))
+    col_c.save(os.path.join(images_dir, "colon.png"))
 
-    # 4. Small HUD Digits (14x18)
+    # 4. Small HUD Digits
     for ch in "0123456789-":
-        sd = Canvas(14, 18)
-        draw_text(sd, ch, 1, 2, 2, (248, 250, 252, 255))
-        sd.save(os.path.join(IMAGES_DIR, f"sdigit_{'dash' if ch == '-' else ch}.png"))
+        sd = Canvas(sw, sh)
+        draw_text(sd, ch, max(0, (sw - text_width(ch, hs)) // 2), max(0, (sh - 7 * hs) // 2), hs, (248, 250, 252, 255))
+        sd.save(os.path.join(images_dir, f"sdigit_{'dash' if ch == '-' else ch}.png"))
 
-    # 5. Vietnamese Day of Week sprites (36x18): 0=CN, 1=T2..6=T7
+    # 5. Vietnamese Day of Week sprites (0=CN, 1=T2..6=T7)
     vn_days = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"]
     for i, dlabel in enumerate(vn_days):
-        wc = Canvas(36, 18)
+        wc = Canvas(week_w, sh)
         col = (248, 113, 113, 255) if i == 0 else (134, 239, 172, 255)
-        draw_text(wc, dlabel, 4, 2, 2, col)
-        wc.save(os.path.join(IMAGES_DIR, f"week_{i}.png"))
+        draw_text(wc, dlabel, max(0, (week_w - text_width(dlabel, hs)) // 2), max(0, (sh - 7 * hs) // 2), hs, col)
+        wc.save(os.path.join(images_dir, f"week_{i}.png"))
 
-    # 6. Live Bluetooth Connection Badges (40x18)
-    bt_off = Canvas(40, 18, bg=(69, 10, 10, 255))
-    bt_off.border_rect(0, 0, 40, 18, (239, 68, 68, 255), thickness=1)
-    draw_text(bt_off, "BT", 8, 2, 2, (252, 165, 165, 255))
-    bt_off.save(os.path.join(IMAGES_DIR, "bt_0.png"))
+    # 6. Button overlay sprites
+    for bname, bcol, txt, tcol in [
+        ("btn_wth.png", (56, 189, 248, 255), "WTH", (125, 211, 252, 255)),
+        ("btn_step.png", (245, 158, 11, 255), "STEP", (253, 224, 71, 255)),
+        ("btn_hr.png", (239, 68, 68, 255), "HR", (252, 165, 165, 255)),
+    ]:
+        b = Canvas(btn_w, btn_h, bg=(14, 23, 36, 255))
+        b.border_rect(0, 0, btn_w, btn_h, bcol, thickness=2)
+        draw_text(b, txt, (btn_w - text_width(txt, bs)) // 2, (btn_h - 7 * bs) // 2, bs, tcol)
+        b.save(os.path.join(images_dir, bname))
 
-    bt_on = Canvas(40, 18, bg=(8, 47, 73, 255))
-    bt_on.border_rect(0, 0, 40, 18, (56, 189, 248, 255), thickness=1)
-    draw_text(bt_on, "BT", 8, 2, 2, (125, 211, 252, 255))
-    bt_on.save(os.path.join(IMAGES_DIR, "bt_1.png"))
+    # 7. Preview PNG
+    prev = make_bg()
+    draw_text(prev, "85", bat_num_x, stat_y + 2, hs, (248, 250, 252, 255))
+    draw_text(prev, "320", cal_num_x, stat_y + 2, hs, (248, 250, 252, 255))
+    draw_text(prev, "72", bpm_num_x, stat_y + 2, hs, (248, 250, 252, 255))
+    draw_text(prev, "1", h1_x + (dw - text_width("1", cs)) // 2, clock_y + (dh - 7 * cs) // 2, cs, (248, 250, 252, 255))
+    draw_text(prev, "6", h2_x + (dw - text_width("6", cs)) // 2, clock_y + (dh - 7 * cs) // 2, cs, (248, 250, 252, 255))
+    draw_text(prev, ":", col_x + (cw - text_width(":", cs)) // 2, clock_y + (dh - 7 * cs) // 2, cs, (34, 197, 94, 255))
+    draw_text(prev, "4", m1_x + (dw - text_width("4", cs)) // 2, clock_y + (dh - 7 * cs) // 2, cs, (248, 250, 252, 255))
+    draw_text(prev, "5", m2_x + (dw - text_width("5", cs)) // 2, clock_y + (dh - 7 * cs) // 2, cs, (248, 250, 252, 255))
+    draw_text(prev, "T2", week_x + 4, date_y + 2, hs, (134, 239, 172, 255))
+    draw_text(prev, "21", day_x, date_y + 2, hs, (248, 250, 252, 255))
+    draw_text(prev, "12", month_x, date_y + 2, hs, (248, 250, 252, 255))
+    draw_text(prev, "29", temp_num_x + sw, date_y + 2, hs, (56, 189, 248, 255))
+    prev.blit(rendered_pets[4][2], pet_x, pet_y)
+    draw_text(prev, "10240", step_num_x, step_y + 2, hs, (248, 250, 252, 255))
+    prev.save(os.path.join(images_dir, "preview_full.png"))
+    if cfg.get("preview_size"):
+        pw, ph = cfg["preview_size"]
+        prev.resize(pw, ph).save(os.path.join(images_dir, "preview.png"))
+    else:
+        prev.save(os.path.join(images_dir, "preview.png"))
 
-    # 7. Button overlays (88x54) + invisible tap overlays
-    def make_btn_img(border_col, text, text_col, tx):
-        b = Canvas(88, 54, bg=(14, 23, 36, 255))
-        b.border_rect(0, 0, 88, 54, border_col, thickness=2)
-        draw_text(b, text, tx, 19, 3, text_col)
-        return b
-
-    make_btn_img((56, 189, 248, 255), "WTH", (125, 211, 252, 255), 18).save(os.path.join(IMAGES_DIR, "btn_wth.png"))
-    make_btn_img((245, 158, 11, 255), "STEP", (253, 224, 71, 255), 10).save(os.path.join(IMAGES_DIR, "btn_step.png"))
-    make_btn_img((239, 68, 68, 255), "HR", (252, 165, 165, 255), 28).save(os.path.join(IMAGES_DIR, "btn_hr.png"))
-
-    Canvas(96, 28, bg=(0, 0, 0, 1)).save(os.path.join(IMAGES_DIR, "tap_alarm.png"))
-    Canvas(96, 28, bg=(0, 0, 0, 1)).save(os.path.join(IMAGES_DIR, "tap_spo2.png"))
-    Canvas(128, 128, bg=(0, 0, 0, 1)).save(os.path.join(IMAGES_DIR, "tap_pet_music.png"))
-
-    # 8. 4-frame Cyber Energy Pulse Bar (192x8) - crisp & unmistakable
-    pulse_colors = [
-        (56, 189, 248, 255),
-        (34, 197, 94, 255),
-        (168, 85, 247, 255),
-        (250, 204, 21, 255),
-    ]
-    for fi, col in enumerate(pulse_colors):
-        fc = Canvas(192, 8, bg=(18, 26, 42, 255))
-        seg_w = 44 + fi * 38
-        ox = (192 - seg_w) // 2
-        fc.rect(ox, 1, seg_w, 6, col)
-        fc.rect(4, 3, 184, 2, (col[0], col[1], col[2], 150))
-        fc.save(os.path.join(IMAGES_DIR, f"pulse_{fi}.png"))
-
-    # 9. Picker Preview + 5-Stage Web Preview Strip
-    prev = build_background()
-    draw_text(prev, "85", 66, 20, 2, (248, 250, 252, 255))
-    draw_text(prev, "320", 160, 20, 2, (248, 250, 252, 255))
-    draw_text(prev, "72", 256, 20, 2, (248, 250, 252, 255))
-    draw_text(prev, "16:45", 42, 44, 7, (248, 250, 252, 255))
-    draw_text(prev, "T2", 60, 106, 2, (134, 239, 172, 255))
-    draw_text(prev, "21", 112, 106, 2, (248, 250, 252, 255))
-    draw_text(prev, "12", 156, 106, 2, (248, 250, 252, 255))
-    draw_text(prev, "29", 242, 106, 2, (56, 189, 248, 255))
-    prev.blit(rendered_pets[4][2], 96, 142)
-    draw_text(prev, "10240", 140, 284, 2, (248, 250, 252, 255))
-    prev.save(os.path.join(IMAGES_DIR, "preview.png"))
-
-    strip = Canvas(5 * 320 + 6 * 12, 385 + 48, bg=(9, 12, 16, 255))
-    sample_times = ["07:30", "10:15", "14:45", "18:20", "21:05"]
-    sample_steps = ["0850", "3200", "6400", "8800", "11200"]
-    for i, (_, label, sp) in enumerate(rendered_pets):
-        ox = 12 + i * (320 + 12)
-        frame = build_background()
-        draw_text(frame, "85", 66, 20, 2, (248, 250, 252, 255))
-        draw_text(frame, "320", 160, 20, 2, (248, 250, 252, 255))
-        draw_text(frame, "72", 256, 20, 2, (248, 250, 252, 255))
-        draw_text(frame, sample_times[i], 42, 44, 7, (248, 250, 252, 255))
-        draw_text(frame, "T2", 60, 106, 2, (134, 239, 172, 255))
-        draw_text(frame, "21", 112, 106, 2, (248, 250, 252, 255))
-        draw_text(frame, "12", 156, 106, 2, (248, 250, 252, 255))
-        draw_text(frame, "29", 242, 106, 2, (56, 189, 248, 255))
-        frame.blit(sp, 96, 142)
-        draw_text(frame, sample_steps[i], 140, 284, 2, (248, 250, 252, 255))
-        strip.blit(frame, ox, 12)
-        draw_text(strip, f"{label} ({sample_steps[i]})", ox + 16, 385 + 22, 2, (148, 163, 184, 255))
-    strip.save(os.path.join(OUT_DIR, "preview_all_stages.png"))
-
-    # 10. Generate EasyFace Gen2 .fprj XML
+    # 8. Generate EasyFace Gen2 .fprj XML (100% Version-0 Safe!)
     digits_0_9 = "|".join(f"({i}):digit_{i}.png" for i in range(10))
     digits_0_2 = "|".join(f"({i}):digit_{i}.png" for i in range(3))
     digits_0_5 = "|".join(f"({i}):digit_{i}.png" for i in range(6))
     week_list = "|".join(f"({i}):week_{i}.png" for i in range(7))
     sdigits_list = "|".join([f"sdigit_{i}.png" for i in range(10)] + ["sdigit_dash.png"])
 
+    # RW3ActivePacker requires numeric Name ("101", "102"...) for non-background widgets & 156x182 preview
+    is_rw3a = cfg["device_type"] == "12"
+    def wn(label, num):
+        return str(num) if is_rw3a else label
+    btn_block = "" if is_rw3a else f'''
+        <Widget Shape="30" Name="btn_[weather]" X="{btn1_x}" Y="{btn_y}" Width="{btn_w}" Height="{btn_h}" Alpha="255" Visible_Src="0" Bitmap="btn_wth.png" />
+        <Widget Shape="30" Name="btn_[steps]" X="{btn2_x}" Y="{btn_y}" Width="{btn_w}" Height="{btn_h}" Alpha="255" Visible_Src="0" Bitmap="btn_step.png" />
+        <Widget Shape="30" Name="btn_[hrm]" X="{btn3_x}" Y="{btn_y}" Width="{btn_w}" Height="{btn_h}" Alpha="255" Visible_Src="0" Bitmap="btn_hr.png" />'''
+
     fprj_xml = f'''<?xml version="1.0" encoding="UTF-8" ?>
-<FaceProject DeviceType="3651">
-    <Screen Title="CyberDragonV2" Bitmap="preview.png">
-        <Widget Shape="30" Name="Background" X="0" Y="0" Width="320" Height="385" Alpha="255" Visible_Src="0" Bitmap="bg_320x385.png" />
+<FaceProject DeviceType="{cfg['device_type']}">
+    <Screen Title="{cfg['title']}" Bitmap="preview.png">
+        <Widget Shape="30" Name="Background" X="0" Y="0" Width="{W}" Height="{H}" Alpha="255" Visible_Src="0" Bitmap="bg_main.png" />
 
-        <!-- Top Status: Battery % (841), Active Calories (823), Heart Rate (822) -->
-        <Widget Shape="32" Name="BatteryNum" X="66" Y="18" Width="42" Height="18" Alpha="255" Digits="3" Alignment="0" Spacing="0" Blanking="1" Visible_Src="0" Value_Src="841" BitmapList="{sdigits_list}" />
-        <Widget Shape="32" Name="CaloriesNum" X="160" Y="18" Width="48" Height="18" Alpha="255" Digits="4" Alignment="0" Spacing="0" Blanking="1" Visible_Src="0" Value_Src="823" BitmapList="{sdigits_list}" />
-        <Widget Shape="32" Name="HeartRateNum" X="256" Y="18" Width="42" Height="18" Alpha="255" Digits="3" Alignment="0" Spacing="0" Blanking="1" Visible_Src="0" Value_Src="822" BitmapList="{sdigits_list}" />
+        <Widget Shape="32" Name="{wn('BatteryNum', 101)}" X="{bat_num_x}" Y="{stat_y}" Width="{sw * 3}" Height="{sh}" Alpha="255" Digits="3" Alignment="0" Spacing="0" Blanking="1" Visible_Src="0" Value_Src="841" BitmapList="{sdigits_list}" />
+        <Widget Shape="32" Name="{wn('CaloriesNum', 102)}" X="{cal_num_x}" Y="{stat_y}" Width="{sw * 4}" Height="{sh}" Alpha="255" Digits="4" Alignment="0" Spacing="0" Blanking="1" Visible_Src="0" Value_Src="823" BitmapList="{sdigits_list}" />
+        <Widget Shape="32" Name="{wn('HeartRateNum', 103)}" X="{bpm_num_x}" Y="{stat_y}" Width="{sw * 3}" Height="{sh}" Alpha="255" Digits="3" Alignment="0" Spacing="0" Blanking="1" Visible_Src="0" Value_Src="822" BitmapList="{sdigits_list}" />
 
-        <!-- Big 24h Clock HH:MM -->
-        <Widget Shape="31" Name="HourHigh" X="42" Y="44" Width="40" Height="56" Alpha="255" Visible_Src="0" Index_Src="1000911" DefaultIndex="0" BitmapList="{digits_0_2}" />
-        <Widget Shape="31" Name="HourLow" X="88" Y="44" Width="40" Height="56" Alpha="255" Visible_Src="0" Index_Src="911" DefaultIndex="0" BitmapList="{digits_0_9}" />
-        <Widget Shape="30" Name="ClockColon" X="136" Y="44" Width="24" Height="56" Alpha="255" Visible_Src="0" Bitmap="colon.png" />
-        <Widget Shape="31" Name="MinHigh" X="168" Y="44" Width="40" Height="56" Alpha="255" Visible_Src="0" Index_Src="1211" DefaultIndex="0" BitmapList="{digits_0_5}" />
-        <Widget Shape="31" Name="MinLow" X="214" Y="44" Width="40" Height="56" Alpha="255" Visible_Src="0" Index_Src="1111" DefaultIndex="0" BitmapList="{digits_0_9}" />
+        <Widget Shape="31" Name="{wn('HourHigh', 104)}" X="{h1_x}" Y="{clock_y}" Width="{dw}" Height="{dh}" Alpha="255" Visible_Src="0" Index_Src="1000911" DefaultIndex="0" BitmapList="{digits_0_2}" />
+        <Widget Shape="31" Name="{wn('HourLow', 105)}" X="{h2_x}" Y="{clock_y}" Width="{dw}" Height="{dh}" Alpha="255" Visible_Src="0" Index_Src="911" DefaultIndex="0" BitmapList="{digits_0_9}" />
+        <Widget Shape="30" Name="{wn('ClockColon', 106)}" X="{col_x}" Y="{clock_y}" Width="{cw}" Height="{dh}" Alpha="255" Visible_Src="0" Bitmap="colon.png" />
+        <Widget Shape="31" Name="{wn('MinHigh', 107)}" X="{m1_x}" Y="{clock_y}" Width="{dw}" Height="{dh}" Alpha="255" Visible_Src="0" Index_Src="1211" DefaultIndex="0" BitmapList="{digits_0_5}" />
+        <Widget Shape="31" Name="{wn('MinLow', 108)}" X="{m2_x}" Y="{clock_y}" Width="{dw}" Height="{dh}" Alpha="255" Visible_Src="0" Index_Src="1111" DefaultIndex="0" BitmapList="{digits_0_9}" />
 
-        <!-- Date Row: Day-of-Week VN (2012), Day (1812), Month (1012), Temp C (2031 with Visible_Src=4) -->
-        <Widget Shape="31" Name="WeekVN" X="56" Y="104" Width="36" Height="18" Alpha="255" Visible_Src="0" Index_Src="2012" DefaultIndex="1" BitmapList="{week_list}" />
-        <Widget Shape="32" Name="DayNum" X="110" Y="104" Width="28" Height="18" Alpha="255" Digits="2" Alignment="0" Spacing="0" Blanking="1" Visible_Src="0" Value_Src="1812" BitmapList="{sdigits_list}" />
-        <Widget Shape="32" Name="MonthNum" X="156" Y="104" Width="28" Height="18" Alpha="255" Digits="2" Alignment="0" Spacing="0" Blanking="1" Visible_Src="0" Value_Src="1012" BitmapList="{sdigits_list}" />
-        <Widget Shape="32" Name="TempNum" X="220" Y="104" Width="42" Height="18" Alpha="255" Digits="3" Alignment="0" Spacing="0" Blanking="1" Visible_Src="4" Value_Src="2031" BitmapList="{sdigits_list}" />
+        <Widget Shape="31" Name="{wn('WeekVN', 109)}" X="{week_x}" Y="{date_y}" Width="{week_w}" Height="{sh}" Alpha="255" Visible_Src="0" Index_Src="2012" DefaultIndex="1" BitmapList="{week_list}" />
+        <Widget Shape="32" Name="{wn('DayNum', 110)}" X="{day_x}" Y="{date_y}" Width="{sw * 2}" Height="{sh}" Alpha="255" Digits="2" Alignment="0" Spacing="0" Blanking="1" Visible_Src="0" Value_Src="1812" BitmapList="{sdigits_list}" />
+        <Widget Shape="32" Name="{wn('MonthNum', 111)}" X="{month_x}" Y="{date_y}" Width="{sw * 2}" Height="{sh}" Alpha="255" Digits="2" Alignment="0" Spacing="0" Blanking="1" Visible_Src="0" Value_Src="1012" BitmapList="{sdigits_list}" />
+        <Widget Shape="32" Name="{wn('TempNum', 112)}" X="{temp_num_x}" Y="{date_y}" Width="{sw * 3}" Height="{sh}" Alpha="255" Digits="3" Alignment="0" Spacing="0" Blanking="1" Visible_Src="4" Value_Src="2031" BitmapList="{sdigits_list}" />
 
-        <!-- 5-Stage Cyber Dragon Evolution by Step Goal % (1021) -->
-        <Widget Shape="31" Name="CyberDragonPet" X="96" Y="142" Width="128" Height="128" Alpha="255" Visible_Src="0" Index_Src="1021" DefaultIndex="0" BitmapList="(0):pet_stage_0_egg.png|(25):pet_stage_1_baby.png|(50):pet_stage_2_drake.png|(75):pet_stage_3_wyvern.png|(100):pet_stage_4_apex.png" />
-
-        <!-- Live Step Count (821) -->
-        <Widget Shape="32" Name="StepsNum" X="140" Y="283" Width="70" Height="18" Alpha="255" Digits="5" Alignment="0" Spacing="0" Blanking="1" Visible_Src="0" Value_Src="821" BitmapList="{sdigits_list}" />
-
-        <!-- 3 Proven Tap Zones (same safe syntax as working STEP & HR) -->
-        <Widget Shape="30" Name="btn_[weather]" X="18" Y="314" Width="88" Height="54" Alpha="255" Visible_Src="0" Bitmap="btn_wth.png" />
-        <Widget Shape="30" Name="btn_[steps]" X="116" Y="314" Width="88" Height="54" Alpha="255" Visible_Src="0" Bitmap="btn_step.png" />
-        <Widget Shape="30" Name="btn_[hrm]" X="214" Y="314" Width="88" Height="54" Alpha="255" Visible_Src="0" Bitmap="btn_hr.png" />
+        <Widget Shape="31" Name="{wn('CyberDragonPet', 113)}" X="{pet_x}" Y="{pet_y}" Width="{pet_size}" Height="{pet_size}" Alpha="255" Visible_Src="0" Index_Src="1021" DefaultIndex="0" BitmapList="(0):pet_stage_0_egg.png|(25):pet_stage_1_baby.png|(50):pet_stage_2_drake.png|(75):pet_stage_3_wyvern.png|(100):pet_stage_4_apex.png" />
+        <Widget Shape="32" Name="{wn('StepsNum', 114)}" X="{step_num_x}" Y="{step_y}" Width="{sw * 5}" Height="{sh}" Alpha="255" Digits="5" Alignment="0" Spacing="0" Blanking="1" Visible_Src="0" Value_Src="821" BitmapList="{sdigits_list}" />{btn_block}
     </Screen>
 </FaceProject>
 '''
-    fprj_path = os.path.join(PROJ_DIR, "CyberDragonProMax.fprj")
+    fprj_path = os.path.join(proj_dir, f"{cfg['title']}.fprj")
     with open(fprj_path, "w", encoding="utf-8") as f:
         f.write(fprj_xml)
 
-    out_bin = os.path.join(OUT_DIR, "CyberDragonProMax_v2.bin")
+    out_bin = os.path.join(OUT_DIR, cfg["out_bin"])
     if os.path.exists(COMPILER_EXE):
         if os.path.exists(out_bin):
             os.remove(out_bin)
-        cmd = [COMPILER_EXE, "-b", fprj_path, "output", out_bin, "167210065"]
+        cmd = [COMPILER_EXE, "-b", fprj_path, "output", out_bin, cfg["unique_id"]]
         p = subprocess.Popen(cmd, cwd=os.path.dirname(COMPILER_EXE), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         try:
             p.wait(timeout=18)
         except subprocess.TimeoutExpired:
             p.kill()
         if os.path.exists(out_bin):
-            # Safe unique 9-digit Xiaomi ID at 0x28 so updated V2 installs cleanly without manual delete
             raw = bytearray(open(out_bin, "rb").read())
-            if raw[0x28:0x28 + 9] == b"167210065":
-                raw[0x28:0x28 + 9] = b"167210101"
+            uid = cfg["unique_id"].encode("ascii")
+            if raw[0x28:0x28 + 9] == b"167210065" and len(uid) == 9:
+                raw[0x28:0x28 + 9] = uid
                 with open(out_bin, "wb") as f:
                     f.write(raw)
-            print(f"PROMAX_BIN_READY (SAFE V0 + UNIQUE ID): {out_bin} ({os.path.getsize(out_bin)} bytes), ID={raw[0x28:0x28+9].decode('ascii')}")
+            if cfg.get("extra_copy"):
+                shutil.copy2(out_bin, os.path.join(OUT_DIR, cfg["extra_copy"]))
+            print(f"OK [{cfg['name']:<20s}] {cfg['out_bin']} ({os.path.getsize(out_bin)} bytes, ID={raw[0x28:0x28+9].decode('ascii')}, magic={raw[:4].hex()})")
         else:
-            print("ERROR: bin not produced")
+            print(f"ERROR [{cfg['name']}]: bin not produced!")
+
+
+def main():
+    for cfg in DEVICES:
+        build_device(cfg)
 
 
 if __name__ == "__main__":

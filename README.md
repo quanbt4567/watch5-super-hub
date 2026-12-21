@@ -1,9 +1,9 @@
-# Watch5 Super Hub (`v2.4.0`)
+# Watch5 Super Hub (`v2.5.0` — Redmi Watch Active Series Edition)
 
-**Hệ sinh thái mở rộng toàn diện cho Redmi Watch 5 Active (`M2351W1`, `320×385`, HyperOS / RT-Thread RTOS)** — kết hợp kênh điều khiển 3 nút (`MediaSessionCompat`) + kênh thông báo chữ TO tiếng Việt có dấu qua **`ntfy`** + App Android giao diện OLED **5 tab** (tích hợp sẵn **Kho Mặt Đồng Hồ `.bin`** & **tự cập nhật OTA trong app**) + **Muse Laptop Command Center** (`http://localhost:3456/muse`) + mặt đồng hồ Gen2 `.bin` an toàn 100% (`Version 0`).
+**Hệ sinh thái mở rộng toàn diện cho toàn bộ dòng Redmi Watch Active / Lite** (**Redmi Watch 3 Active**, **Redmi Watch 5 Active**, **Redmi Watch 5 Lite**, **Redmi Watch 6 Active**) — kết hợp kênh điều khiển 3 nút (`MediaSessionCompat`) + thông báo chữ TO tiếng Việt có dấu qua **`ntfy`** + App Android OLED **5 tab** (chọn dòng máy & lọc **Kho Mặt Đồng Hồ `.bin`** theo đúng độ phân giải, **tự cập nhật OTA trong app**) + **Muse Laptop Command Center** (`http://localhost:3456/muse`).
 
 - 🌐 **Trang giới thiệu & Mô phỏng tương tác:** [https://quanbt4567.github.io/watch5-super-hub/](https://quanbt4567.github.io/watch5-super-hub/)
-- 📦 **Tải bản cài sẵn mới nhất (`v2.4.0` — `.apk` + `.bin`):** [GitHub Releases](https://github.com/quanbt4567/watch5-super-hub/releases/latest)
+- 📦 **Tải bản cài sẵn mới nhất (`v2.5.0` — `.apk` + trọn bộ `.bin` 4 dòng Active/Lite):** [GitHub Releases](https://github.com/quanbt4567/watch5-super-hub/releases/latest)
 - 🛡️ **An toàn 100% với app ngân hàng VN:** Không sử dụng `AccessibilityService` (Quyền Trợ năng), không vẽ đè màn hình (`SYSTEM_ALERT_WINDOW`), giữ nguyên firmware gốc của đồng hồ.
 
 ---
@@ -74,11 +74,18 @@ Sau đó mở **`http://localhost:3456/muse`** trên trình duyệt Laptop để
 
 ---
 
-## Mặt đồng hồ tùy biến `CyberDragonProMax_v2.bin` (Bản An Toàn `Version 0`)
+## Mặt đồng hồ tùy biến cho 4 dòng Redmi Watch Active / Lite (An toàn `Version 0`)
 ![CyberDragonProMax v2 Watchface Preview](docs/assets/preview_all_stages.png)
-- Chuẩn phần cứng **Redmi Watch 5 Active (`DeviceType="3651"`, `320×385`, `19.6 KB`, ID riêng `167210089`)**.
-- Chỉ sử dụng **100% widget `FaceProgramma_Version = 0`** đã xác minh từ `DeviceInfo.db` (không dùng `FrameAnimation v102` để đảm bảo **không bao giờ treo máy**): Đồng hồ 24h, Thứ tiếng Việt (`T2`–`CN`) + Ngày/Tháng, Pin %, Nhịp tim, Nhiệt độ `°C`, đèn báo Bluetooth `[BT]`, Rồng tiến hóa 5 cấp theo `% bước chân` và 3 vùng chạm `WTH` / `STEP` / `HR`.
-- *Mẹo xử lý nếu từng nạp mặt đồng hồ ngoài bị treo:* Nhấn giữ nút cạnh bên **12–15 giây** để khởi động lại cứng, sau đó mở Mi Fitness / Notify đổi sang mặt đồng hồ mặc định và xóa mặt bị lỗi.
+
+| Dòng đồng hồ | `DeviceType` | Độ phân giải | File `.bin` tương ứng |
+|---|---|---|---|
+| **Redmi Watch 3 Active** | `12` | `240×280` | `CyberDragonV2_Watch3Active.bin` |
+| **Redmi Watch 5 Active** | `3651` | `320×385` | `CyberDragonProMax_v2.bin` |
+| **Redmi Watch 5 Lite** | `3652` | `410×502` | `CyberDragonV2_Watch5Lite.bin` |
+| **Redmi Watch 6 Active** | `66590` | `390×450` | `CyberDragonV2_Watch6Active.bin` |
+
+- Tất cả đều sử dụng **100% widget `FaceProgramma_Version = 0`** đã xác minh từ `DeviceInfo.db`: Đồng hồ 24h, `BAT` % / `CAL` (Calo tiêu thụ thật) / `BPM` (Nhịp tim), Thứ tiếng Việt (`T2`–`CN`) + Ngày/Tháng, Nhiệt độ `°C` (có bảo vệ `Visible_Src="4"`), Rồng tiến hóa 5 cấp theo `% bước chân` và vùng chạm `WTH` / `STEP` / `HR`.
+- Mở **Watch5 Hub → Tab `Mặt ĐH`** → chọn đúng chip tên dòng máy của bạn để tải đúng độ phân giải và nạp thẳng qua **Notify for Xiaomi / Gadgetbridge**.
 
 ---
 

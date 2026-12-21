@@ -24,7 +24,9 @@ data class WatchfaceAsset(
     val subtitle: String,
     val downloadUrl: String,
     val sizeBytes: Long,
-    val tagVersion: String
+    val tagVersion: String,
+    val modelId: String = "rw5a",
+    val modelBadge: String = "Watch 5 Active • 320×385"
 )
 
 data class ReleaseInfo(
@@ -142,15 +144,21 @@ object AppUpdater {
                             apkUrl = dlUrl
                             apkSize = sz
                         } else if (name.endsWith(".bin", ignoreCase = true) && dlUrl.isNotBlank()) {
-                            val pretty = when {
-                                name.contains("ProMax", true) || name.contains("_v2", true) ->
-                                    "CyberDragon V2 (Bản Đầy Đủ)" to "Rồng tiến hóa 5 cấp • Thứ/Ngày VN • [BT] • °C • STEP/HR"
+                            val meta = when {
+                                name.contains("Watch3Active", true) ->
+                                    listOf("CyberDragon V2 — Watch 3 Active", "Rồng 5 cấp • CAL/BAT/BPM • Thứ/Ngày VN • °C", "rw3a", "Watch 3 Active • 240×280")
+                                name.contains("Watch6Active", true) ->
+                                    listOf("CyberDragon V2 — Watch 6 Active", "Rồng 5 cấp • CAL/BAT/BPM • Thứ/Ngày VN • °C • WTH/STEP/HR", "rw6a", "Watch 6 Active • 390×450")
+                                name.contains("Watch5Lite", true) ->
+                                    listOf("CyberDragon V2 — Watch 5 Lite", "Rồng 5 cấp • CAL/BAT/BPM • Thứ/Ngày VN • °C • WTH/STEP/HR", "rw5l", "Watch 5 Lite • 410×502")
+                                name.contains("ProMax", true) || name.contains("Watch5Active", true) || name.contains("_v2", true) ->
+                                    listOf("CyberDragon V2 — Watch 5 Active", "Rồng 5 cấp • CAL/BAT/BPM • Thứ/Ngày VN • °C • WTH/STEP/HR", "rw5a", "Watch 5 Active • 320×385")
                                 name.contains("CyberDragonHub", true) ->
-                                    "CyberDragon V1 (Bản Gốc)" to "Rồng tiến hóa 5 cấp • Bố cục v1 gọn nhẹ, đã kiểm chứng ổn định"
+                                    listOf("CyberDragon V1 — Watch 5 Active (Gốc)", "Bố cục v1 cổ điển gọn nhẹ, đã kiểm chứng ổn định", "rw5a", "Watch 5 Active • 320×385")
                                 else ->
-                                    name.removeSuffix(".bin") to "Mặt đồng hồ tùy biến Gen2 cho Redmi Watch 5 Active (320×385)"
+                                    listOf(name.removeSuffix(".bin"), "Mặt đồng hồ tùy biến Gen2 cho dòng Redmi Watch Active", "all", "Redmi Watch")
                             }
-                            faces.add(WatchfaceAsset(name, pretty.first, pretty.second, dlUrl, sz, tag))
+                            faces.add(WatchfaceAsset(name, meta[0], meta[1], dlUrl, sz, tag, meta[2], meta[3]))
                         }
                     }
                 }

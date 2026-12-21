@@ -21,6 +21,18 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.random.Random
 
+enum class WatchDeviceModel(val id: String, val label: String, val res: String) {
+    RW5A("rw5a", "Redmi Watch 5 Active", "320×385"),
+    RW3A("rw3a", "Redmi Watch 3 Active", "240×280"),
+    RW5L("rw5l", "Redmi Watch 5 Lite", "410×502"),
+    RW6A("rw6a", "Redmi Watch 6 Active", "390×450"),
+    OTHER("other", "Redmi / Xiaomi Watch khác", "Đa dòng");
+
+    companion object {
+        fun fromId(id: String?): WatchDeviceModel = values().firstOrNull { it.id == id } ?: RW5A
+    }
+}
+
 enum class WatchMode(val label: String, val tag: String) {
     RPG("RPG 3 Nut", "RPG 3 NUT"),
     FLASHCARD("Flashcard", "FLASHCARD"),
@@ -90,6 +102,7 @@ object WatchHubEngine {
     var pcConnected: Boolean = false
     var pcHostname: String = "--"
     var pcUrl: String = "http://10.11.4.179:3456"
+    var watchModel: WatchDeviceModel = WatchDeviceModel.RW5A
     var geminiApiKey: String = ""
     var geminiModel: String = "gemini-helium"
     var ntfyTopic: String = ""
@@ -276,6 +289,7 @@ object WatchHubEngine {
         if (prefs != null) return
         prefs = context.applicationContext.getSharedPreferences("watch5_hub_prefs", Context.MODE_PRIVATE)
         pcUrl = prefs?.getString("pc_url", "http://10.11.4.179:3456") ?: "http://10.11.4.179:3456"
+        watchModel = WatchDeviceModel.fromId(prefs?.getString("watch_model", "rw5a"))
         geminiApiKey = prefs?.getString("gemini_key", "") ?: ""
         geminiModel = prefs?.getString("gemini_model", "gemini-helium")?.ifBlank { "gemini-helium" } ?: "gemini-helium"
         ntfyTopic = prefs?.getString("ntfy_topic", "") ?: ""
@@ -314,6 +328,13 @@ object WatchHubEngine {
             logs.add(0, "[$ts] $msg")
             if (logs.size > 50) logs.removeAt(logs.lastIndex)
         }
+        notifyChanged()
+    }
+
+    fun saveWatchModel(m: WatchDeviceModel) {
+        watchModel = m
+        prefs?.edit()?.putString("watch_model", m.id)?.apply()
+        addLog("Da chon dong dong ho: ${m.label} (${m.res})")
         notifyChanged()
     }
 
