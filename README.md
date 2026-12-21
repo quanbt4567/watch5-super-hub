@@ -84,7 +84,7 @@ Sau đó mở **`http://localhost:3456/muse`** trên trình duyệt Laptop để
 | **Redmi Watch 5 Lite** | `3652` | `410×502` | `CyberDragonV2_Watch5Lite.bin` |
 | **Redmi Watch 6 Active** | `66590` | `390×450` | `CyberDragonV2_Watch6Active.bin` |
 
-- Tất cả đều sử dụng **100% widget `FaceProgramma_Version = 0`** đã xác minh từ `DeviceInfo.db`: Đồng hồ 24h, `BAT` % / `CAL` (Calo tiêu thụ thật) / `BPM` (Nhịp tim), Thứ tiếng Việt (`T2`–`CN`) + Ngày/Tháng, Nhiệt độ `°C` (có bảo vệ `Visible_Src="4"`), Rồng tiến hóa 5 cấp theo `% bước chân` và vùng chạm `WTH` / `STEP` / `HR`.
+- Tất cả đều sử dụng **100% widget `FaceProgramma_Version = 0`** đã xác minh từ `DeviceInfo.db`: Đồng hồ 24h, `BAT` % / `CAL` (Calo tiêu thụ thật) / `BPM` (Nhịp tim), Thứ tiếng Việt (`T2`–`CN`) + Ngày/Tháng, Nhiệt độ `°C` (có bảo vệ `Visible_Src="4"`), Rồng tiến hóa 5 cấp theo `% bước chân` và 3 vùng chạm an toàn `SPO2` / `STEP` / `HR`.
 - Mở **Watch5 Hub → Tab `Mặt ĐH`** → chọn đúng chip tên dòng máy của bạn để tải đúng độ phân giải và nạp thẳng qua **Notify for Xiaomi / Gadgetbridge**.
 
 ---

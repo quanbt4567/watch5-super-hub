@@ -1069,10 +1069,10 @@ class MainActivity : AppCompatActivity() {
         } else {
             val baseDl = "https://github.com/${AppUpdater.REPO_OWNER}/${AppUpdater.REPO_NAME}/releases/latest/download"
             listOf(
-                WatchfaceAsset("CyberDragonProMax_v2.bin", "CyberDragon V2 — Watch 5 Active", "Rồng 5 cấp • CAL/BAT/BPM • Thứ/Ngày VN • °C • WTH/STEP/HR", "$baseDl/CyberDragonProMax_v2.bin", 19404L, "v2.5.0", "rw5a", "Watch 5 Active • 320×385"),
+                WatchfaceAsset("CyberDragonProMax_v2.bin", "CyberDragon V2 — Watch 5 Active", "Rồng 5 cấp • CAL/BAT/BPM • Thứ/Ngày VN • °C • SPO2/STEP/HR", "$baseDl/CyberDragonProMax_v2.bin", 19232L, "v2.5.0", "rw5a", "Watch 5 Active • 320×385"),
                 WatchfaceAsset("CyberDragonV2_Watch3Active.bin", "CyberDragon V2 — Watch 3 Active", "Rồng 5 cấp • CAL/BAT/BPM • Thứ/Ngày VN • °C", "$baseDl/CyberDragonV2_Watch3Active.bin", 26344L, "v2.5.0", "rw3a", "Watch 3 Active • 240×280"),
-                WatchfaceAsset("CyberDragonV2_Watch5Lite.bin", "CyberDragon V2 — Watch 5 Lite", "Rồng 5 cấp • CAL/BAT/BPM • Thứ/Ngày VN • °C • WTH/STEP/HR", "$baseDl/CyberDragonV2_Watch5Lite.bin", 26668L, "v2.5.0", "rw5l", "Watch 5 Lite • 410×502"),
-                WatchfaceAsset("CyberDragonV2_Watch6Active.bin", "CyberDragon V2 — Watch 6 Active", "Rồng 5 cấp • CAL/BAT/BPM • Thứ/Ngày VN • °C • WTH/STEP/HR", "$baseDl/CyberDragonV2_Watch6Active.bin", 17262L, "v2.5.0", "rw6a", "Watch 6 Active • 390×450")
+                WatchfaceAsset("CyberDragonV2_Watch5Lite.bin", "CyberDragon V2 — Watch 5 Lite", "Rồng 5 cấp • CAL/BAT/BPM • Thứ/Ngày VN • °C • SPO2/STEP/HR", "$baseDl/CyberDragonV2_Watch5Lite.bin", 26544L, "v2.5.0", "rw5l", "Watch 5 Lite • 410×502"),
+                WatchfaceAsset("CyberDragonV2_Watch6Active.bin", "CyberDragon V2 — Watch 6 Active", "Rồng 5 cấp • CAL/BAT/BPM • Thứ/Ngày VN • °C • SPO2/STEP/HR", "$baseDl/CyberDragonV2_Watch6Active.bin", 17115L, "v2.5.0", "rw6a", "Watch 6 Active • 390×450")
             )
         }
 

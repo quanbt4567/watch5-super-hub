@@ -10,7 +10,7 @@ EasyFace Gen2 Multi-Device Watchface Compiler for Redmi Watch Active / Lite Seri
   - Top Row: BAT % (841), Active CAL (823), BPM (822)
   - Date Row: Vietnamese Day-of-Week (2012: CN, T2..T7), Day (1812), Month (1012), Temp C (2031, Visible_Src=4)
   - 5-Stage Cyber Dragon Evolution by Step Goal % (1021) + Live Steps (821)
-  - 3 Safe Tap Zones: WTH (weather), STEP (steps), HR (hrm)
+  - 3 Safe Tap Zones: SPO2 (spo2), STEP (steps), HR (hrm) (all proven 0x...0001 RTOS actions; avoids 0x05 weather crash!)
 """
 
 import os
@@ -61,7 +61,7 @@ DEVICES = [
         "title": "CyberDragonV2",
         "out_bin": "CyberDragonProMax_v2.bin",
         "extra_copy": "CyberDragonV2_Watch5Active.bin",
-        "unique_id": "167210101",
+        "unique_id": "167210102",
         "pad_x": 18,
         "top_y": 12,
         "top_h": 118,
@@ -402,6 +402,7 @@ def build_device(cfg):
         draw_text(bg, "BAT", bat_lbl_x, stat_y + 2, hs, (134, 239, 172, 255))
         draw_text(bg, "CAL", cal_lbl_x, stat_y + 2, hs, (251, 191, 36, 255))
         draw_text(bg, "BPM", bpm_lbl_x, stat_y + 2, hs, (252, 165, 165, 255))
+        draw_text(bg, ":", col_x + (cw - text_width(":", cs)) // 2, clock_y + (dh - 7 * cs) // 2, cs, (34, 197, 94, 255))
         draw_text(bg, "/", slash_x, date_y + 2, hs, (148, 163, 184, 255))
         deg_sz = max(3, hs * 2 + 1)
         bg.border_rect(temp_deg_x, date_y + 1, deg_sz, deg_sz, (56, 189, 248, 255), thickness=1)
@@ -413,7 +414,7 @@ def build_device(cfg):
         draw_text(bg, "STEP", step_lbl_x, step_y + 2, hs, (253, 224, 71, 255))
 
         for bx, bcol, txt, tcol in [
-            (btn1_x, (56, 189, 248, 255), "WTH", (125, 211, 252, 255)),
+            (btn1_x, (56, 189, 248, 255), "SPO2", (125, 211, 252, 255)),
             (btn2_x, (245, 158, 11, 255), "STEP", (253, 224, 71, 255)),
             (btn3_x, (239, 68, 68, 255), "HR", (252, 165, 165, 255)),
         ]:
@@ -461,7 +462,7 @@ def build_device(cfg):
 
     # 6. Button overlay sprites
     for bname, bcol, txt, tcol in [
-        ("btn_wth.png", (56, 189, 248, 255), "WTH", (125, 211, 252, 255)),
+        ("btn_spo2.png", (56, 189, 248, 255), "SPO2", (125, 211, 252, 255)),
         ("btn_step.png", (245, 158, 11, 255), "STEP", (253, 224, 71, 255)),
         ("btn_hr.png", (239, 68, 68, 255), "HR", (252, 165, 165, 255)),
     ]:
@@ -505,7 +506,7 @@ def build_device(cfg):
     def wn(label, num):
         return str(num) if is_rw3a else label
     btn_block = "" if is_rw3a else f'''
-        <Widget Shape="30" Name="btn_[weather]" X="{btn1_x}" Y="{btn_y}" Width="{btn_w}" Height="{btn_h}" Alpha="255" Visible_Src="0" Bitmap="btn_wth.png" />
+        <Widget Shape="30" Name="btn_[spo2]" X="{btn1_x}" Y="{btn_y}" Width="{btn_w}" Height="{btn_h}" Alpha="255" Visible_Src="0" Bitmap="btn_spo2.png" />
         <Widget Shape="30" Name="btn_[steps]" X="{btn2_x}" Y="{btn_y}" Width="{btn_w}" Height="{btn_h}" Alpha="255" Visible_Src="0" Bitmap="btn_step.png" />
         <Widget Shape="30" Name="btn_[hrm]" X="{btn3_x}" Y="{btn_y}" Width="{btn_w}" Height="{btn_h}" Alpha="255" Visible_Src="0" Bitmap="btn_hr.png" />'''
 
@@ -520,7 +521,6 @@ def build_device(cfg):
 
         <Widget Shape="31" Name="{wn('HourHigh', 104)}" X="{h1_x}" Y="{clock_y}" Width="{dw}" Height="{dh}" Alpha="255" Visible_Src="0" Index_Src="1000911" DefaultIndex="0" BitmapList="{digits_0_2}" />
         <Widget Shape="31" Name="{wn('HourLow', 105)}" X="{h2_x}" Y="{clock_y}" Width="{dw}" Height="{dh}" Alpha="255" Visible_Src="0" Index_Src="911" DefaultIndex="0" BitmapList="{digits_0_9}" />
-        <Widget Shape="30" Name="{wn('ClockColon', 106)}" X="{col_x}" Y="{clock_y}" Width="{cw}" Height="{dh}" Alpha="255" Visible_Src="0" Bitmap="colon.png" />
         <Widget Shape="31" Name="{wn('MinHigh', 107)}" X="{m1_x}" Y="{clock_y}" Width="{dw}" Height="{dh}" Alpha="255" Visible_Src="0" Index_Src="1211" DefaultIndex="0" BitmapList="{digits_0_5}" />
         <Widget Shape="31" Name="{wn('MinLow', 108)}" X="{m2_x}" Y="{clock_y}" Width="{dw}" Height="{dh}" Alpha="255" Visible_Src="0" Index_Src="1111" DefaultIndex="0" BitmapList="{digits_0_9}" />
 
