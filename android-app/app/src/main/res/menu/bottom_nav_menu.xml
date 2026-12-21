@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:id="@+id/nav_watch"
+        android:icon="@drawable/ic_watch_notif"
+        android:title="Đồng hồ" />
+    <item
+        android:id="@+id/nav_apps"
+        android:icon="@drawable/ic_nav_apps"
+        android:title="Ứng dụng" />
+    <item
+        android:id="@+id/nav_pc"
+        android:icon="@drawable/ic_nav_pc"
+        android:title="PC &amp; AI" />
+    <item
+        android:id="@+id/nav_settings"
+        android:icon="@drawable/ic_nav_settings"
+        android:title="Cài đặt" />
+</menu>

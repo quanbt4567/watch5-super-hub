@@ -1,14 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg">#090C10</color>
-    <color name="surface">#121720</color>
-    <color name="surface_2">#18202C</color>
-    <color name="border">#253041</color>
-    <color name="text_primary">#EEF3F9</color>
-    <color name="text_muted">#8FA0B5</color>
-    <color name="accent">#22C55E</color>
-    <color name="accent_dark">#16A34A</color>
-    <color name="danger">#EF4444</color>
+    <color name="bg">#080A0F</color>
+    <color name="surface">#11151E</color>
+    <color name="surface_2">#171D2A</color>
+    <color name="surface_3">#1F2738</color>
+    <color name="border">#222B3C</color>
+    <color name="border_bright">#33415C</color>
+    <color name="text_primary">#F8FAFC</color>
+    <color name="text_secondary">#CBD5E1</color>
+    <color name="text_muted">#7E8FA6</color>
+    <color name="accent">#10B981</color>
+    <color name="accent_soft">#1A10B981</color>
+    <color name="cobalt">#3B82F6</color>
+    <color name="cobalt_soft">#1E3B82F6</color>
+    <color name="cyan">#06B6D4</color>
+    <color name="danger">#F43F5E</color>
+    <color name="danger_soft">#22F43F5E</color>
     <color name="amber">#F59E0B</color>
-    <color name="blue">#38BDF8</color>
+    <color name="amber_soft">#22F59E0B</color>
+    <color name="purple">#A855F7</color>
+    <color name="nav_bg">#0C1018</color>
 </resources>
