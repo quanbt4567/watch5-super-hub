@@ -382,7 +382,8 @@ def main():
         <!-- Live Step Count (821) -->
         <Widget Shape="32" Name="StepsNum" X="140" Y="283" Width="70" Height="18" Alpha="255" Digits="5" Alignment="0" Spacing="0" Blanking="1" Visible_Src="0" Value_Src="821" BitmapList="{sdigits_list}" />
 
-        <!-- Proven Crash-Free Tap Zones ONLY (leave Compiler.exe output binary 100% untouched!) -->
+        <!-- 3 Proven Tap Zones (same safe syntax as working STEP & HR) -->
+        <Widget Shape="30" Name="btn_[weather]" X="18" Y="314" Width="88" Height="54" Alpha="255" Visible_Src="0" Bitmap="btn_wth.png" />
         <Widget Shape="30" Name="btn_[steps]" X="116" Y="314" Width="88" Height="54" Alpha="255" Visible_Src="0" Bitmap="btn_step.png" />
         <Widget Shape="30" Name="btn_[hrm]" X="214" Y="314" Width="88" Height="54" Alpha="255" Visible_Src="0" Bitmap="btn_hr.png" />
     </Screen>
@@ -403,10 +404,10 @@ def main():
         except subprocess.TimeoutExpired:
             p.kill()
         if os.path.exists(out_bin):
-            # Safe unique 9-digit Xiaomi ID at 0x28 (no header CRC in Gen2 bin) so V2 installs alongside V1 without needing to delete V1!
+            # Safe unique 9-digit Xiaomi ID at 0x28 so updated V2 installs cleanly without manual delete
             raw = bytearray(open(out_bin, "rb").read())
             if raw[0x28:0x28 + 9] == b"167210065":
-                raw[0x28:0x28 + 9] = b"167210099"
+                raw[0x28:0x28 + 9] = b"167210100"
                 with open(out_bin, "wb") as f:
                     f.write(raw)
             print(f"PROMAX_BIN_READY (SAFE V0 + UNIQUE ID): {out_bin} ({os.path.getsize(out_bin)} bytes), ID={raw[0x28:0x28+9].decode('ascii')}")
