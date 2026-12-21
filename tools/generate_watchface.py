@@ -370,20 +370,19 @@ def main():
         <Widget Shape="31" Name="MinHigh" X="168" Y="44" Width="40" Height="56" Alpha="255" Visible_Src="0" Index_Src="1211" DefaultIndex="0" BitmapList="{digits_0_5}" />
         <Widget Shape="31" Name="MinLow" X="214" Y="44" Width="40" Height="56" Alpha="255" Visible_Src="0" Index_Src="1111" DefaultIndex="0" BitmapList="{digits_0_9}" />
 
-        <!-- Date Row: Day-of-Week VN (2012), Day (1812), Month (1012), Temp C (2031) -->
+        <!-- Date Row: Day-of-Week VN (2012), Day (1812), Month (1012), Temp C (2031 with Visible_Src=4) -->
         <Widget Shape="31" Name="WeekVN" X="56" Y="104" Width="36" Height="18" Alpha="255" Visible_Src="0" Index_Src="2012" DefaultIndex="1" BitmapList="{week_list}" />
-        <Widget Shape="32" Name="DayNum" X="110" Y="104" Width="28" Height="18" Alpha="255" Digits="2" Alignment="2" Spacing="0" Blanking="0" Visible_Src="0" Value_Src="1812" BitmapList="{sdigits_list}" />
-        <Widget Shape="32" Name="MonthNum" X="156" Y="104" Width="28" Height="18" Alpha="255" Digits="2" Alignment="2" Spacing="0" Blanking="0" Visible_Src="0" Value_Src="1012" BitmapList="{sdigits_list}" />
-        <Widget Shape="32" Name="TempNum" X="220" Y="104" Width="42" Height="18" Alpha="255" Digits="3" Alignment="2" Spacing="0" Blanking="1" Visible_Src="0" Value_Src="2031" BitmapList="{sdigits_list}" />
+        <Widget Shape="32" Name="DayNum" X="110" Y="104" Width="28" Height="18" Alpha="255" Digits="2" Alignment="0" Spacing="0" Blanking="1" Visible_Src="0" Value_Src="1812" BitmapList="{sdigits_list}" />
+        <Widget Shape="32" Name="MonthNum" X="156" Y="104" Width="28" Height="18" Alpha="255" Digits="2" Alignment="0" Spacing="0" Blanking="1" Visible_Src="0" Value_Src="1012" BitmapList="{sdigits_list}" />
+        <Widget Shape="32" Name="TempNum" X="220" Y="104" Width="42" Height="18" Alpha="255" Digits="3" Alignment="0" Spacing="0" Blanking="1" Visible_Src="4" Value_Src="2031" BitmapList="{sdigits_list}" />
 
         <!-- 5-Stage Cyber Dragon Evolution by Step Goal % (1021) -->
         <Widget Shape="31" Name="CyberDragonPet" X="96" Y="142" Width="128" Height="128" Alpha="255" Visible_Src="0" Index_Src="1021" DefaultIndex="0" BitmapList="(0):pet_stage_0_egg.png|(25):pet_stage_1_baby.png|(50):pet_stage_2_drake.png|(75):pet_stage_3_wyvern.png|(100):pet_stage_4_apex.png" />
 
-        <!-- Live Step Count (821) — 100% Version-0 Safe (NO unsupported v102 FrameAnimation!) -->
+        <!-- Live Step Count (821) -->
         <Widget Shape="32" Name="StepsNum" X="140" Y="283" Width="70" Height="18" Alpha="255" Digits="5" Alignment="0" Spacing="0" Blanking="1" Visible_Src="0" Value_Src="821" BitmapList="{sdigits_list}" />
 
-        <!-- 3 Clean Non-Overlapping Tap Zones (Version-0 Safe) -->
-        <Widget Shape="30" Name="btn_[weather]" X="18" Y="314" Width="88" Height="54" Alpha="255" Visible_Src="0" Bitmap="btn_wth.png" />
+        <!-- Proven Crash-Free Tap Zones ONLY (leave Compiler.exe output binary 100% untouched!) -->
         <Widget Shape="30" Name="btn_[steps]" X="116" Y="314" Width="88" Height="54" Alpha="255" Visible_Src="0" Bitmap="btn_step.png" />
         <Widget Shape="30" Name="btn_[hrm]" X="214" Y="314" Width="88" Height="54" Alpha="255" Visible_Src="0" Bitmap="btn_hr.png" />
     </Screen>
@@ -397,20 +396,14 @@ def main():
     if os.path.exists(COMPILER_EXE):
         if os.path.exists(out_bin):
             os.remove(out_bin)
-        cmd = [COMPILER_EXE, "-b", fprj_path, "output", out_bin, "167210089"]
+        cmd = [COMPILER_EXE, "-b", fprj_path, "output", out_bin, "167210065"]
         p = subprocess.Popen(cmd, cwd=os.path.dirname(COMPILER_EXE), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         try:
             p.wait(timeout=18)
         except subprocess.TimeoutExpired:
             p.kill()
         if os.path.exists(out_bin):
-            # Patch Watchface ID at offset 0x28 so v2Safe has its own unique ID (167210089)
-            raw = bytearray(open(out_bin, "rb").read())
-            if raw[0x28:0x28 + 9] == b"167210065":
-                raw[0x28:0x28 + 9] = b"167210089"
-                with open(out_bin, "wb") as f:
-                    f.write(raw)
-            print(f"PROMAX_BIN_READY: {out_bin} ({os.path.getsize(out_bin)} bytes), ID={raw[0x28:0x28+9].decode('ascii')}")
+            print(f"PROMAX_BIN_READY (UNTOUCHED COMPILER OUTPUT): {out_bin} ({os.path.getsize(out_bin)} bytes)")
         else:
             print("ERROR: bin not produced")
 

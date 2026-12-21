@@ -1054,7 +1054,30 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, { ok: true, briefings: autoConfig.briefings });
   }
 
-  // ---- Feeds, AI, Proximity, Health ----
+  // ---- Feeds, AI, Nav Route Proxy, Proximity, Health ----
+  if (req.method === 'GET' && pathname === '/api/nav-route') {
+    try {
+      const from = (parsed.searchParams.get('from') || '').split(',');
+      const to = (parsed.searchParams.get('to') || '').split(',');
+      if (from.length !== 2 || to.length !== 2) return sendJson(res, 400, { ok: false, error: 'Missing from/to' });
+      const [lat1, lon1] = from;
+      const [lat2, lon2] = to;
+      for (const base of [
+        'https://router.project-osrm.org/route/v1/driving',
+        'https://routing.openstreetmap.de/routed-car/route/v1/driving',
+      ]) {
+        try {
+          const r = await fetch(`${base}/${lon1},${lat1};${lon2},${lat2}?steps=true&overview=false`, {
+            headers: { 'User-Agent': 'Watch5SuperHub/2.4' },
+            signal: AbortSignal.timeout(10000),
+          });
+          if (r.ok) return sendJson(res, 200, await r.json());
+        } catch { /* try next */ }
+      }
+      return sendJson(res, 502, { ok: false, error: 'Route servers unreachable' });
+    } catch (err) { return sendJson(res, 400, { ok: false, error: err.message }); }
+  }
+
   if (req.method === 'GET' && pathname === '/api/feed') {
     return sendJson(res, 200, await fetchLiveFeed(parsed.searchParams.get('type') || 'pc', parsed.searchParams.get('city') || 'Ho Chi Minh'));
   }

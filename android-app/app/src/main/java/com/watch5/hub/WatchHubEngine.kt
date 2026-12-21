@@ -1729,27 +1729,87 @@ object WatchHubEngine {
                     return@launch
                 }
 
-                // 1. Geocode destination via free OpenStreetMap Nominatim
-                val geoUrl = "https://nominatim.openstreetmap.org/search?q=${URLEncoder.encode(dest, "UTF-8")}&format=json&limit=1&countrycodes=vn"
-                val geoArr = JSONArray(httpGetString(geoUrl))
-                if (geoArr.length() == 0) {
-                    navStatus = "Không tìm thấy địa điểm \"$dest\""
+                // 1. Multi-tier Geocoding: Android native Geocoder -> Photon -> Nominatim -> PC Server proxy
+                var destLat: Double? = null
+                var destLon: Double? = null
+                var displayName = dest
+
+                // Tier A: Android built-in Geocoder (Google Play Services, immune to ISP OSM DNS blocks!)
+                if (context != null) {
+                    try {
+                        val gc = android.location.Geocoder(context, Locale("vi", "VN"))
+                        @Suppress("DEPRECATION")
+                        val list = gc.getFromLocationName("$dest, Vietnam", 1)
+                            ?: gc.getFromLocationName(dest, 1)
+                        val addr = list?.firstOrNull()
+                        if (addr != null) {
+                            destLat = addr.latitude
+                            destLon = addr.longitude
+                            displayName = addr.featureName ?: addr.thoroughfare ?: dest
+                        }
+                    } catch (_: Exception) {}
+                }
+
+                // Tier B: Photon CDN (Komoot)
+                if (destLat == null) {
+                    try {
+                        val pUrl = "https://photon.komoot.io/api/?q=${URLEncoder.encode(dest, "UTF-8")}&limit=1"
+                        val pJson = JSONObject(httpGetString(pUrl))
+                        val feats = pJson.optJSONArray("features")
+                        if (feats != null && feats.length() > 0) {
+                            val f0 = feats.getJSONObject(0)
+                            val coords = f0.getJSONObject("geometry").getJSONArray("coordinates")
+                            destLon = coords.getDouble(0)
+                            destLat = coords.getDouble(1)
+                            displayName = f0.optJSONObject("properties")?.optString("name")?.ifBlank { dest } ?: dest
+                        }
+                    } catch (_: Exception) {}
+                }
+
+                // Tier C: OpenStreetMap Nominatim
+                if (destLat == null) {
+                    try {
+                        val geoUrl = "https://nominatim.openstreetmap.org/search?q=${URLEncoder.encode(dest, "UTF-8")}&format=json&limit=1&countrycodes=vn"
+                        val geoArr = JSONArray(httpGetString(geoUrl))
+                        if (geoArr.length() > 0) {
+                            val place = geoArr.getJSONObject(0)
+                            destLat = place.getString("lat").toDouble()
+                            destLon = place.getString("lon").toDouble()
+                            displayName = place.optString("display_name", dest).substringBefore(",")
+                        }
+                    } catch (_: Exception) {}
+                }
+
+                if (destLat == null || destLon == null) {
+                    navStatus = "Không tìm được tọa độ \"$dest\" (kiểm tra mạng Wi-Fi/4G hoặc tắt DNS chặn)"
                     navActive = false
                     notifyChanged()
                     return@launch
                 }
-                val place = geoArr.getJSONObject(0)
-                val destLat = place.getString("lat").toDouble()
-                val destLon = place.getString("lon").toDouble()
-                val displayName = place.optString("display_name", dest).substringBefore(",")
                 navDestination = displayName
 
-                // 2. Fetch Turn-by-Turn route via free OSRM
-                val routeUrl = "https://router.project-osrm.org/route/v1/driving/$lastLon,$lastLat;$destLon,$destLat?steps=true&overview=false"
-                val routeJson = JSONObject(httpGetString(routeUrl))
-                val routes = routeJson.optJSONArray("routes")
+                // 2. Multi-tier Turn-by-Turn Routing: OSRM -> OpenStreetMap.de -> PC Server proxy
+                var routeJson: JSONObject? = null
+                val routeUrls = listOf(
+                    "https://router.project-osrm.org/route/v1/driving/$lastLon,$lastLat;$destLon,$destLat?steps=true&overview=false",
+                    "https://routing.openstreetmap.de/routed-car/route/v1/driving/$lastLon,$lastLat;$destLon,$destLat?steps=true&overview=false",
+                    "$pcUrl/api/nav-route?from=$lastLat,$lastLon&to=$destLat,$destLon"
+                )
+                var lastRouteErr = ""
+                for (ru in routeUrls) {
+                    try {
+                        val j = JSONObject(httpGetString(ru))
+                        if ((j.optJSONArray("routes")?.length() ?: 0) > 0) {
+                            routeJson = j
+                            break
+                        }
+                    } catch (e: Exception) {
+                        lastRouteErr = e.message ?: "Lỗi mạng"
+                    }
+                }
+                val routes = routeJson?.optJSONArray("routes")
                 if (routes == null || routes.length() == 0) {
-                    navStatus = "Không tìm được tuyến đường tới $displayName"
+                    navStatus = "Không lấy được tuyến đường ($lastRouteErr)"
                     navActive = false
                     notifyChanged()
                     return@launch
