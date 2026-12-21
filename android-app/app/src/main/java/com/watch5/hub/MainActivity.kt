@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -13,6 +14,8 @@ import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -21,6 +24,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.button.MaterialButton
 import com.watch5.hub.databinding.ActivityMainBinding
 import java.text.SimpleDateFormat
@@ -34,6 +40,50 @@ class MainActivity : AppCompatActivity() {
     private var downloadDialog: AlertDialog? = null
     private var downloadDialogBar: ProgressBar? = null
     private var downloadDialogText: TextView? = null
+
+    private data class AppTileMeta(
+        val mode: WatchMode,
+        val title: String,
+        val desc: String,
+        val iconRes: Int,
+        val tintHex: String
+    )
+
+    private data class MacroTileMeta(
+        val title: String,
+        val iconRes: Int,
+        val tintHex: String
+    )
+
+    private val appTiles by lazy {
+        listOf(
+            AppTileMeta(WatchMode.RPG, "RPG 3 Nút", "Đánh quái, leo tầng & Boss", R.drawable.ic_app_rpg, "#10B981"),
+            AppTileMeta(WatchMode.FLASHCARD, "Flashcard", "IELTS, Triết học & tự nhập", R.drawable.ic_app_cards, "#38BDF8"),
+            AppTileMeta(WatchMode.GPS_SPEED, "Tốc độ GPS", "Đo km/h & quãng đường", R.drawable.ic_app_speed, "#F59E0B"),
+            AppTileMeta(WatchMode.PC_HUD, "PC HUD & Slide", "CPU/RAM & chuyển slide", R.drawable.ic_app_pc, "#3B82F6"),
+            AppTileMeta(WatchMode.MACRO, "Macro PC", "12 phím tắt Windows", R.drawable.ic_app_macro, "#A78BFA"),
+            AppTileMeta(WatchMode.AI_FEED, "AI & Tin nhanh", "Crypto, Thời tiết & Gemini", R.drawable.ic_app_ai, "#22D3EE"),
+            AppTileMeta(WatchMode.SCORE, "Tỷ số & Gym", "Đếm tỷ số & hiệp tập", R.drawable.ic_app_trophy, "#FBBF24"),
+            AppTileMeta(WatchMode.POMODORO, "Pomodoro", "Hẹn giờ tập trung nền", R.drawable.ic_app_timer, "#FB7185")
+        )
+    }
+
+    private val macroTiles by lazy {
+        listOf(
+            MacroTileMeta("Khóa máy", R.drawable.ic_mac_lock, "#F59E0B"),
+            MacroTileMeta("Tắt màn hình", R.drawable.ic_mac_screen_off, "#94A3B8"),
+            MacroTileMeta("Về Desktop", R.drawable.ic_mac_desktop, "#38BDF8"),
+            MacroTileMeta("Tắt / Bật loa", R.drawable.ic_mac_mute, "#FB7185"),
+            MacroTileMeta("Tăng âm", R.drawable.ic_mac_vol_up, "#10B981"),
+            MacroTileMeta("Giảm âm", R.drawable.ic_mac_vol_down, "#22D3EE"),
+            MacroTileMeta("Tắt / Bật Mic", R.drawable.ic_mac_mic, "#A78BFA"),
+            MacroTileMeta("Chụp màn hình", R.drawable.ic_mac_camera, "#3B82F6"),
+            MacroTileMeta("Phát / Dừng", R.drawable.ic_mac_media, "#FBBF24"),
+            MacroTileMeta("Đổi cửa sổ", R.drawable.ic_mac_window, "#60A5FA"),
+            MacroTileMeta("Hẹn tắt 30p", R.drawable.ic_mac_moon, "#818CF8"),
+            MacroTileMeta("Hủy hẹn tắt", R.drawable.ic_mac_stop, "#F43F5E")
+        )
+    }
 
     private val notifPermLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -55,9 +105,18 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Proper Android 15 edge-to-edge without status bar or gesture bar overlap
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
+
         WatchHubEngine.init(this)
         b = ActivityMainBinding.inflate(layoutInflater)
         setContentView(b.root)
+
+        applySystemBarInsets()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -85,7 +144,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         // Watch Stage Controls
-        b.btnToggleService.setOnClickListener {
+        val toggleServiceAction = View.OnClickListener {
             if (WatchHubEngine.isServiceRunning) {
                 stopService(Intent(this, Watch5BridgeService::class.java))
             } else {
@@ -93,6 +152,8 @@ class MainActivity : AppCompatActivity() {
                 ContextCompat.startForegroundService(this, i)
             }
         }
+        b.btnToggleService.setOnClickListener(toggleServiceAction)
+        b.serviceCard.setOnClickListener(toggleServiceAction)
 
         b.btnWristMenu.setOnClickListener {
             if (WatchHubEngine.wristMenuOpen) {
@@ -119,9 +180,21 @@ class MainActivity : AppCompatActivity() {
         b.btnProfScroll.setOnClickListener { setPcProfile("scroll") }
         b.btnProfMedia.setOnClickListener { setPcProfile("media") }
 
-        b.btnFeedCrypto.setOnClickListener { WatchHubEngine.selectMode(WatchMode.AI_FEED); WatchHubEngine.fetchFeed("crypto"); b.bottomNav.selectedItemId = R.id.nav_watch }
-        b.btnFeedWeather.setOnClickListener { WatchHubEngine.selectMode(WatchMode.AI_FEED); WatchHubEngine.fetchFeed("weather"); b.bottomNav.selectedItemId = R.id.nav_watch }
-        b.btnFeedHn.setOnClickListener { WatchHubEngine.selectMode(WatchMode.AI_FEED); WatchHubEngine.fetchFeed("hn"); b.bottomNav.selectedItemId = R.id.nav_watch }
+        b.btnFeedCrypto.setOnClickListener {
+            WatchHubEngine.selectMode(WatchMode.AI_FEED)
+            WatchHubEngine.fetchFeed("crypto")
+            b.bottomNav.selectedItemId = R.id.nav_watch
+        }
+        b.btnFeedWeather.setOnClickListener {
+            WatchHubEngine.selectMode(WatchMode.AI_FEED)
+            WatchHubEngine.fetchFeed("weather")
+            b.bottomNav.selectedItemId = R.id.nav_watch
+        }
+        b.btnFeedHn.setOnClickListener {
+            WatchHubEngine.selectMode(WatchMode.AI_FEED)
+            WatchHubEngine.fetchFeed("hn")
+            b.bottomNav.selectedItemId = R.id.nav_watch
+        }
         b.btnAskGemini.setOnClickListener { showAskGeminiDialog() }
 
         // Settings Tab
@@ -171,13 +244,28 @@ class MainActivity : AppCompatActivity() {
         buildMacroDeckPad()
         renderAll()
 
-        // Silent auto-check on app launch (once per session)
         if (!AppUpdater.autoCheckedThisSession) {
             AppUpdater.autoCheckedThisSession = true
             triggerUpdateCheck(silent = true)
         } else {
             refreshUpdateUi()
         }
+    }
+
+    private fun applySystemBarInsets() {
+        val baseTopPad = dp(12)
+        ViewCompat.setOnApplyWindowInsetsListener(b.rootContainer) { _, insets ->
+            val sysBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            b.topBar.setPadding(
+                dp(20),
+                sysBars.top + baseTopPad,
+                dp(20),
+                dp(10)
+            )
+            b.bottomNavWrap.setPadding(0, 0, 0, sysBars.bottom)
+            insets
+        }
+        ViewCompat.requestApplyInsets(b.rootContainer)
     }
 
     override fun onStart() {
@@ -188,7 +276,6 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        // Auto-resume APK installation after user returns from "Install unknown apps" Settings
         val pending = AppUpdater.pendingInstallFile
         if (pending != null && pending.exists() && AppUpdater.canInstallPackages(this)) {
             AppUpdater.launchApkInstaller(this, pending)
@@ -204,45 +291,82 @@ class MainActivity : AppCompatActivity() {
     private fun setPcProfile(profile: String) {
         WatchHubEngine.pcRemoteProfile = profile
         WatchHubEngine.selectMode(WatchMode.PC_HUD)
-        Toast.makeText(this, "Đã đổi chế độ PC: $profile", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Đã đổi chế độ điều khiển: $profile", Toast.LENGTH_SHORT).show()
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
+    private fun makeIconBadge(iconRes: Int, tintHex: String, sizeDp: Int = 42, iconDp: Int = 20): FrameLayout {
+        val color = Color.parseColor(tintHex)
+        val fill = Color.argb(34, Color.red(color), Color.green(color), Color.blue(color))
+        val stroke = Color.argb(75, Color.red(color), Color.green(color), Color.blue(color))
+        val bg = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(13).toFloat()
+            setColor(fill)
+            setStroke(dp(1), stroke)
+        }
+        return FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
+            background = bg
+            addView(ImageView(context).apply {
+                setImageResource(iconRes)
+                imageTintList = ColorStateList.valueOf(color)
+                layoutParams = FrameLayout.LayoutParams(dp(iconDp), dp(iconDp), Gravity.CENTER)
+            })
+        }
+    }
+
     private fun renderAll() {
-        // Top Status Pills
+        // Service Status & Hero Card
         if (WatchHubEngine.isServiceRunning) {
             b.tvServicePill.text = "● LIVE"
-            b.tvServicePill.setTextColor(getColor(R.color.accent))
+            b.tvServicePill.setTextColor(getColor(R.color.accent_bright))
             b.tvServicePill.setBackgroundResource(R.drawable.bg_pill_live)
-            b.btnToggleService.text = "⏹ Tạm dừng Watch5 Service"
+
+            b.watchAura.alpha = 0.85f
+            b.serviceCard.setBackgroundResource(R.drawable.bg_card_active)
+            b.serviceIconBadge.setBackgroundResource(R.drawable.bg_pill_live)
+            b.ivServicePower.imageTintList = ColorStateList.valueOf(getColor(R.color.accent_bright))
+            b.tvServiceTitle.text = "Đang kết nối đồng hồ"
+            b.tvServiceSub.text = "MediaSession chạy nền ổn định"
+            b.btnToggleService.text = "Tạm dừng"
             b.btnToggleService.backgroundTintList = ColorStateList.valueOf(getColor(R.color.danger))
             b.btnToggleService.setTextColor(Color.WHITE)
-            b.tvWatchBt.text = "BT ● LIVE"
-            b.tvWatchBt.setTextColor(getColor(R.color.cyan))
+
+            b.tvWatchBt.text = "● LIVE"
+            b.tvWatchBt.setTextColor(getColor(R.color.accent_bright))
         } else {
-            b.tvServicePill.text = "○ Tắt"
+            b.tvServicePill.text = "TẮT"
             b.tvServicePill.setTextColor(getColor(R.color.text_muted))
             b.tvServicePill.setBackgroundResource(R.drawable.bg_pill)
-            b.btnToggleService.text = "▶ Khởi chạy Watch5 Service"
+
+            b.watchAura.alpha = 0.30f
+            b.serviceCard.setBackgroundResource(R.drawable.bg_card)
+            b.serviceIconBadge.setBackgroundResource(R.drawable.bg_pill)
+            b.ivServicePower.imageTintList = ColorStateList.valueOf(getColor(R.color.text_muted))
+            b.tvServiceTitle.text = "Kết nối đồng hồ"
+            b.tvServiceSub.text = "Chạm Bật để đồng bộ lên Redmi Watch 5"
+            b.btnToggleService.text = "Bật"
             b.btnToggleService.backgroundTintList = ColorStateList.valueOf(getColor(R.color.accent))
             b.btnToggleService.setTextColor(Color.parseColor("#041B11"))
-            b.tvWatchBt.text = "BT ○ OFF"
+
+            b.tvWatchBt.text = "CHỜ KẾT NỐI"
             b.tvWatchBt.setTextColor(getColor(R.color.text_muted))
         }
 
         if (WatchHubEngine.pcConnected) {
             b.tvPcStatus.text = "PC ●"
-            b.tvPcStatus.setTextColor(getColor(R.color.accent))
-            b.tvPcHostName.text = "${WatchHubEngine.pcHostname} (Đang nối)"
-            b.tvPcHostName.setTextColor(getColor(R.color.accent))
+            b.tvPcStatus.setTextColor(getColor(R.color.accent_bright))
+            b.tvPcHostName.text = "${WatchHubEngine.pcHostname} • Đang nối"
+            b.tvPcHostName.setTextColor(getColor(R.color.accent_bright))
             b.tvMetricCpu.text = "${WatchHubEngine.pcCpu}%"
             b.tvMetricRam.text = "${WatchHubEngine.pcRamPct}%"
             b.tvMetricBat.text = WatchHubEngine.pcBatteryText.replace("Pin ", "")
         } else {
             b.tvPcStatus.text = "4G"
             b.tvPcStatus.setTextColor(getColor(R.color.amber))
-            b.tvPcHostName.text = "Offline (Đang chạy độc lập 4G)"
+            b.tvPcHostName.text = "Chạy độc lập 4G"
             b.tvPcHostName.setTextColor(getColor(R.color.amber))
             b.tvMetricCpu.text = "--%"
             b.tvMetricRam.text = "--%"
@@ -257,7 +381,7 @@ class MainActivity : AppCompatActivity() {
             when {
                 disp.isApproval -> getColor(R.color.danger)
                 disp.isMenu -> getColor(R.color.amber)
-                else -> getColor(R.color.accent)
+                else -> getColor(R.color.accent_bright)
             }
         )
         b.tvWatchTitle.text = disp.title
@@ -267,10 +391,10 @@ class MainActivity : AppCompatActivity() {
         val req = WatchHubEngine.activeApproval
         if (req != null) {
             b.approvalBanner.visibility = View.VISIBLE
-            b.tvApprovalTitle.text = "✋ AI cần duyệt: ${req.question}"
+            b.tvApprovalTitle.text = "AI cần duyệt: ${req.question}"
             b.tvApprovalDetail.text = req.detail.ifBlank { "Bấm nút trên đồng hồ hoặc chọn bên dưới để gửi lệnh về PC." }
-            b.btnApproveLeft.text = "⏮ ${req.left}"
-            b.btnApproveRight.text = "⏭ ${req.right}"
+            b.btnApproveLeft.text = req.left
+            b.btnApproveRight.text = req.right
         } else {
             b.approvalBanner.visibility = View.GONE
         }
@@ -281,6 +405,7 @@ class MainActivity : AppCompatActivity() {
         highlightProfBtn(b.btnProfMedia, WatchHubEngine.pcRemoteProfile == "media")
         b.tvFeedCurrent.text = "Nguồn hiện tại: ${WatchHubEngine.feedSource} (${WatchHubEngine.feedPages.size} trang)"
 
+        renderQuickModeStrip()
         renderActiveModeCard()
         renderAppsBentoGrid()
 
@@ -293,6 +418,29 @@ class MainActivity : AppCompatActivity() {
     private fun highlightProfBtn(btn: MaterialButton, active: Boolean) {
         btn.setTextColor(if (active) getColor(R.color.cobalt) else getColor(R.color.text_secondary))
         btn.strokeColor = ColorStateList.valueOf(if (active) getColor(R.color.cobalt) else getColor(R.color.border_bright))
+        btn.backgroundTintList = ColorStateList.valueOf(if (active) getColor(R.color.cobalt_soft) else Color.TRANSPARENT)
+    }
+
+    private fun renderQuickModeStrip() {
+        val strip = b.quickModeStrip
+        strip.removeAllViews()
+        appTiles.forEach { tile ->
+            val active = WatchHubEngine.mode == tile.mode
+            val chip = TextView(this).apply {
+                text = tile.title
+                textSize = 12f
+                setTypeface(null, if (active) Typeface.BOLD else Typeface.NORMAL)
+                setTextColor(if (active) getColor(R.color.accent_bright) else getColor(R.color.text_secondary))
+                setBackgroundResource(if (active) R.drawable.bg_pill_live else R.drawable.bg_pill)
+                setPadding(dp(13), dp(7), dp(13), dp(7))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { marginEnd = dp(8) }
+                setOnClickListener { WatchHubEngine.selectMode(tile.mode) }
+            }
+            strip.addView(chip)
+        }
     }
 
     private fun renderActiveModeCard() {
@@ -301,45 +449,53 @@ class MainActivity : AppCompatActivity() {
 
         when (WatchHubEngine.mode) {
             WatchMode.RPG -> {
-                box.addView(makeSectionTitle("⚔️ Hầm Ngục 3 Nút — Tầng ${WatchHubEngine.rpgFloor}"))
-                box.addView(makeSubText("Quái: ${WatchHubEngine.rpgEnemyName} (${WatchHubEngine.rpgEnemyHp}/${WatchHubEngine.rpgEnemyMaxHp} HP)"))
+                box.addView(makeCardHeader("Hầm Ngục 3 Nút — Tầng ${WatchHubEngine.rpgFloor}", "Quái: ${WatchHubEngine.rpgEnemyName}", R.drawable.ic_app_rpg, "#10B981"))
 
-                // Player HP Bar
                 val hpPct = (WatchHubEngine.rpgHp * 100 / WatchHubEngine.rpgMaxHp.coerceAtLeast(1)).coerceIn(0, 100)
-                box.addView(makeLabeledBar("Máu của bạn: ${WatchHubEngine.rpgHp}/${WatchHubEngine.rpgMaxHp}", hpPct, getColor(R.color.accent)))
-                val ePct = (WatchHubEngine.rpgEnemyHp * 100 / WatchHubEngine.rpgEnemyMaxHp.coerceAtLeast(1)).coerceIn(0, 100)
-                box.addView(makeLabeledBar("Máu quái vật: ${WatchHubEngine.rpgEnemyHp}/${WatchHubEngine.rpgEnemyMaxHp}", ePct, getColor(R.color.danger)))
+                box.addView(makeRoundedBar("Máu của bạn", "${WatchHubEngine.rpgHp} / ${WatchHubEngine.rpgMaxHp}", hpPct, R.drawable.bg_progress_green))
 
-                box.addView(makeSubText("⚔️ ATK ${WatchHubEngine.rpgAtk}   •   🧪 Bình ${WatchHubEngine.rpgPotions}   •   🪙 ${WatchHubEngine.rpgGold}G"))
-                box.addView(makeSubText("💬 ${WatchHubEngine.rpgLastLog}", getColor(R.color.cyan)))
+                val ePct = (WatchHubEngine.rpgEnemyHp * 100 / WatchHubEngine.rpgEnemyMaxHp.coerceAtLeast(1)).coerceIn(0, 100)
+                box.addView(makeRoundedBar("Máu quái vật", "${WatchHubEngine.rpgEnemyHp} / ${WatchHubEngine.rpgEnemyMaxHp}", ePct, R.drawable.bg_progress_red))
+
+                // Compact stat row
+                val statsRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    setPadding(0, dp(12), 0, 0)
+                    addView(makeStatPill("Công", "${WatchHubEngine.rpgAtk}", "#38BDF8"))
+                    addView(makeStatPill("Bình hồi", "${WatchHubEngine.rpgPotions}", "#10B981"))
+                    addView(makeStatPill("Vàng", "${WatchHubEngine.rpgGold}G", "#FBBF24"))
+                }
+                box.addView(statsRow)
+                box.addView(makeSubText(WatchHubEngine.rpgLastLog, getColor(R.color.cyan)))
+
                 val row = makeRow()
-                row.addView(makeBtn("🔄 Chơi lại Tầng 1", false) { WatchHubEngine.resetRpg() })
+                row.addView(makeBtn("Chơi lại Tầng 1", false) { WatchHubEngine.resetRpg() })
                 box.addView(row)
             }
 
             WatchMode.FLASHCARD -> {
-                box.addView(makeSectionTitle("🃏 Flashcard Cổ Tay (${WatchHubEngine.fcMastered}/${WatchHubEngine.fcTotal})"))
-                val front = WatchHubEngine.fcQueue.firstOrNull()?.first ?: "🎉 Đã thuộc hết!"
-                val back = if (WatchHubEngine.fcFlipped) WatchHubEngine.fcQueue.firstOrNull()?.second ?: "" else "Chạm vào thẻ này hoặc bấm ⏯ để lật nghĩa"
+                box.addView(makeCardHeader("Flashcard Cổ Tay", "Đã thuộc ${WatchHubEngine.fcMastered}/${WatchHubEngine.fcTotal} thẻ", R.drawable.ic_app_cards, "#38BDF8"))
+                val front = WatchHubEngine.fcQueue.firstOrNull()?.first ?: "Đã hoàn thành bộ thẻ!"
+                val back = if (WatchHubEngine.fcFlipped) WatchHubEngine.fcQueue.firstOrNull()?.second ?: "" else "Chạm vào thẻ hoặc bấm nút giữa trên đồng hồ để lật nghĩa"
 
                 val cardWell = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     setBackgroundResource(R.drawable.bg_well)
                     setPadding(dp(16), dp(18), dp(16), dp(18))
                     layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                        topMargin = dp(10)
+                        topMargin = dp(12)
                     }
                     setOnClickListener { WatchHubEngine.handleButton("center", "app") }
                     addView(TextView(context).apply {
                         text = front
                         setTextColor(Color.WHITE)
-                        textSize = 20f
+                        textSize = 19f
                         setTypeface(null, Typeface.BOLD)
                     })
                     addView(TextView(context).apply {
                         text = back
                         setTextColor(getColor(R.color.cyan))
-                        textSize = 14f
+                        textSize = 13f
                         setPadding(0, dp(6), 0, 0)
                     })
                 }
@@ -353,21 +509,21 @@ class MainActivity : AppCompatActivity() {
             }
 
             WatchMode.GPS_SPEED -> {
-                box.addView(makeSectionTitle("🏍️ Đồng hồ Tốc Độ GPS Xe Máy"))
-                val bigSpeed = TextView(this).apply {
+                box.addView(makeCardHeader("Đồng hồ Tốc độ GPS", if (WatchHubEngine.gpsActive) "Đang đo tốc độ trực tiếp" else "Chưa bật cảm biến GPS", R.drawable.ic_app_speed, "#F59E0B"))
+                box.addView(TextView(this).apply {
                     text = "${WatchHubEngine.gpsSpeedKmh} km/h"
-                    setTextColor(if (WatchHubEngine.gpsActive) getColor(R.color.accent) else getColor(R.color.text_muted))
+                    setTextColor(if (WatchHubEngine.gpsActive) getColor(R.color.accent_bright) else getColor(R.color.text_muted))
                     textSize = 36f
+                    fontFeatureSettings = "tnum"
                     setTypeface(null, Typeface.BOLD)
                     gravity = Gravity.CENTER
-                    setPadding(0, dp(10), 0, dp(4))
-                }
-                box.addView(bigSpeed)
-                box.addView(makeSubText("Quãng đường: ${String.format(Locale.US, "%.2f", WatchHubEngine.gpsTripKm)} km   •   Tốc độ tối đa: ${WatchHubEngine.gpsMaxKmh} km/h").apply {
+                    setPadding(0, dp(12), 0, dp(4))
+                })
+                box.addView(makeSubText("Quãng đường: ${String.format(Locale.US, "%.2f", WatchHubEngine.gpsTripKm)} km  •  Tối đa: ${WatchHubEngine.gpsMaxKmh} km/h").apply {
                     gravity = Gravity.CENTER
                 })
                 val row = makeRow()
-                row.addView(makeBtn(if (WatchHubEngine.gpsActive) "⏸ Dừng GPS" else "▶ Bật đo GPS", true) {
+                row.addView(makeBtn(if (WatchHubEngine.gpsActive) "Dừng đo GPS" else "Bật đo GPS", true) {
                     if (!WatchHubEngine.gpsActive) {
                         if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
                             gpsPermLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
@@ -380,15 +536,15 @@ class MainActivity : AppCompatActivity() {
                         WatchHubEngine.notifyChanged()
                     }
                 })
-                row.addView(makeBtn("🔄 Reset Trip", false) { WatchHubEngine.resetGpsTrip() })
+                row.addView(makeBtn("Đặt lại Trip", false) { WatchHubEngine.resetGpsTrip() })
                 box.addView(row)
             }
 
             WatchMode.SCORE -> {
-                box.addView(makeSectionTitle("🏆 Tỷ số & Tập Gym"))
-                val bigScore = TextView(this).apply {
+                box.addView(makeCardHeader("Tỷ số & Tập Gym", if (WatchHubEngine.scoreIsGym) "Chế độ đếm hiệp Gym" else "Bảng điểm 2 đội", R.drawable.ic_app_trophy, "#FBBF24"))
+                box.addView(TextView(this).apply {
                     text = if (!WatchHubEngine.scoreIsGym) {
-                        "${WatchHubEngine.teamA}   ${WatchHubEngine.scoreA}  :  ${WatchHubEngine.scoreB}   ${WatchHubEngine.teamB}"
+                        "${WatchHubEngine.teamA}   ${WatchHubEngine.scoreA} : ${WatchHubEngine.scoreB}   ${WatchHubEngine.teamB}"
                     } else {
                         "Hiệp ${WatchHubEngine.gymSet}/${WatchHubEngine.gymTarget}  •  ${WatchHubEngine.formatMMSS(WatchHubEngine.gymRestRemaining)}"
                     }
@@ -396,63 +552,57 @@ class MainActivity : AppCompatActivity() {
                     textSize = 24f
                     setTypeface(null, Typeface.BOLD)
                     gravity = Gravity.CENTER
-                    setPadding(0, dp(12), 0, dp(8))
-                }
-                box.addView(bigScore)
+                    setPadding(0, dp(14), 0, dp(8))
+                })
                 val row = makeRow()
-                row.addView(makeBtn("⚽ Tỷ số", !WatchHubEngine.scoreIsGym) { WatchHubEngine.scoreIsGym = false; WatchHubEngine.notifyChanged() })
-                row.addView(makeBtn("🏋️ Tập Gym", WatchHubEngine.scoreIsGym) { WatchHubEngine.scoreIsGym = true; WatchHubEngine.notifyChanged() })
-                row.addView(makeBtn("🔄 Reset", false) { WatchHubEngine.resetScore() })
+                row.addView(makeBtn("Tỷ số", !WatchHubEngine.scoreIsGym) { WatchHubEngine.scoreIsGym = false; WatchHubEngine.notifyChanged() })
+                row.addView(makeBtn("Tập Gym", WatchHubEngine.scoreIsGym) { WatchHubEngine.scoreIsGym = true; WatchHubEngine.notifyChanged() })
+                row.addView(makeBtn("Đặt lại", false) { WatchHubEngine.resetScore() })
                 box.addView(row)
             }
 
             WatchMode.POMODORO -> {
-                box.addView(makeSectionTitle("⏱️ Pomodoro Tập Trung"))
-                val bigClock = TextView(this).apply {
+                box.addView(makeCardHeader("Pomodoro Tập Trung", "${if (WatchHubEngine.pomoIsFocus) "Phiên tập trung" else "Giờ nghỉ ngơi"} #${WatchHubEngine.pomoSession}", R.drawable.ic_app_timer, "#FB7185"))
+                box.addView(TextView(this).apply {
                     text = WatchHubEngine.formatMMSS(WatchHubEngine.pomoRemainingSec)
-                    setTextColor(if (WatchHubEngine.pomoIsFocus) getColor(R.color.accent) else getColor(R.color.cyan))
+                    setTextColor(if (WatchHubEngine.pomoIsFocus) getColor(R.color.accent_bright) else getColor(R.color.cyan))
                     textSize = 40f
                     setTypeface(null, Typeface.BOLD)
                     gravity = Gravity.CENTER
-                    setPadding(0, dp(8), 0, dp(4))
-                }
-                box.addView(bigClock)
-                box.addView(makeSubText("${if (WatchHubEngine.pomoIsFocus) "Phiên Tập Trung" else "Giờ Nghỉ Ngơi"} #${WatchHubEngine.pomoSession}").apply {
-                    gravity = Gravity.CENTER
+                    setPadding(0, dp(10), 0, dp(4))
                 })
                 val row = makeRow()
-                row.addView(makeBtn(if (WatchHubEngine.pomoRunning) "⏸ Tạm dừng" else "▶ Bắt đầu", true) { WatchHubEngine.handleButton("center", "app") })
-                row.addView(makeBtn("🔄 Đặt lại", false) { WatchHubEngine.handleButton("prev", "app") })
-                row.addView(makeBtn("⏭ Đổi phiên", false) { WatchHubEngine.handleButton("next", "app") })
+                row.addView(makeBtn(if (WatchHubEngine.pomoRunning) "Tạm dừng" else "Bắt đầu", true) { WatchHubEngine.handleButton("center", "app") })
+                row.addView(makeBtn("Đặt lại", false) { WatchHubEngine.handleButton("prev", "app") })
+                row.addView(makeBtn("Đổi phiên", false) { WatchHubEngine.handleButton("next", "app") })
                 box.addView(row)
             }
 
             WatchMode.PC_HUD -> {
-                box.addView(makeSectionTitle("💻 PC Live HUD & Slide Remote"))
-                box.addView(makeSubText("CPU ${WatchHubEngine.pcCpu}% • RAM ${WatchHubEngine.pcRamText} • ${WatchHubEngine.pcBatteryText}"))
-                box.addView(makeSubText("Mở tab PC & AI bên dưới để đổi chế độ Slide/Cuộn/Loa hoặc chạy 12 Macro Windows."))
+                box.addView(makeCardHeader("PC Live HUD & Slide", "CPU ${WatchHubEngine.pcCpu}% • RAM ${WatchHubEngine.pcRamText}", R.drawable.ic_app_pc, "#3B82F6"))
+                box.addView(makeSubText("Mở tab PC & AI bên dưới để đổi chế độ Slide, Cuộn trang, Âm lượng hoặc chạy 12 Macro Windows."))
                 val row = makeRow()
                 row.addView(makeBtn("Mở bảng PC & Stream Deck", true) { b.bottomNav.selectedItemId = R.id.nav_pc })
                 box.addView(row)
             }
 
             WatchMode.MACRO -> {
-                val m = WatchHubEngine.macros[WatchHubEngine.macroIdx]
-                box.addView(makeSectionTitle("🎛️ Macro PC đang chọn: ${m.icon} ${m.title}"))
-                box.addView(makeSubText(m.desc))
+                val idx = WatchHubEngine.macroIdx.coerceIn(0, macroTiles.lastIndex)
+                val m = macroTiles[idx]
+                box.addView(makeCardHeader("Macro PC: ${m.title}", WatchHubEngine.macros[idx].desc, m.iconRes, m.tintHex))
                 val row = makeRow()
-                row.addView(makeBtn("▶ Chạy ngay trên Windows", true) { WatchHubEngine.executeMacro(WatchHubEngine.macroIdx) })
+                row.addView(makeBtn("Chạy trên Windows", true) { WatchHubEngine.executeMacro(idx) })
                 row.addView(makeBtn("Mở 12 Macro", false) { b.bottomNav.selectedItemId = R.id.nav_pc })
                 box.addView(row)
             }
 
             WatchMode.AI_FEED -> {
                 val p = WatchHubEngine.feedPages.getOrNull(WatchHubEngine.feedPageIdx)
-                box.addView(makeSectionTitle("🤖 ${WatchHubEngine.feedSource} (${WatchHubEngine.feedPageIdx + 1}/${WatchHubEngine.feedPages.size})"))
+                box.addView(makeCardHeader(WatchHubEngine.feedSource, "Trang ${WatchHubEngine.feedPageIdx + 1}/${WatchHubEngine.feedPages.size}", R.drawable.ic_app_ai, "#22D3EE"))
                 box.addView(makeSubText(p?.title ?: "", Color.WHITE))
                 box.addView(makeSubText(p?.artist ?: "", getColor(R.color.cyan)))
                 val row = makeRow()
-                row.addView(makeBtn("✨ Hỏi Gemini 4G", true) { showAskGeminiDialog() })
+                row.addView(makeBtn("Hỏi Gemini 4G", true) { showAskGeminiDialog() })
                 row.addView(makeBtn("Đổi nguồn tin", false) { b.bottomNav.selectedItemId = R.id.nav_pc })
                 box.addView(row)
             }
@@ -463,52 +613,60 @@ class MainActivity : AppCompatActivity() {
         val container = b.appsBentoContainer
         container.removeAllViews()
 
-        val meta = listOf(
-            Triple(WatchMode.RPG, "⚔️", "Đánh quái, lên tầng & Boss"),
-            Triple(WatchMode.FLASHCARD, "🃏", "IELTS, Triết học & Tự nhập"),
-            Triple(WatchMode.GPS_SPEED, "🏍️", "Đo km/h & Trip bằng GPS ĐT"),
-            Triple(WatchMode.PC_HUD, "💻", "CPU/RAM & Chuyển Slide PC"),
-            Triple(WatchMode.MACRO, "🎛️", "12 phím tắt điều khiển Windows"),
-            Triple(WatchMode.AI_FEED, "🤖", "Crypto, Thời tiết, HN & Gemini"),
-            Triple(WatchMode.SCORE, "🏆", "Bảng tỷ số & Đếm hiệp Gym"),
-            Triple(WatchMode.POMODORO, "⏱️", "Hẹn giờ tập trung chạy ngầm")
-        )
-
-        for (pair in meta.chunked(2)) {
+        for (pair in appTiles.chunked(2)) {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                    bottomMargin = dp(10)
-                }
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(12) }
             }
-            pair.forEachIndexed { colIdx, (mode, icon, desc) ->
-                val active = WatchHubEngine.mode == mode
+            pair.forEachIndexed { colIdx, tile ->
+                val active = WatchHubEngine.mode == tile.mode
                 val card = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     setBackgroundResource(if (active) R.drawable.bg_card_active else R.drawable.bg_card)
-                    setPadding(dp(14), dp(14), dp(14), dp(14))
+                    setPadding(dp(15), dp(15), dp(15), dp(15))
                     layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                        if (colIdx == 0) marginEnd = dp(5) else marginStart = dp(5)
+                        if (colIdx == 0) marginEnd = dp(6) else marginStart = dp(6)
                     }
                     isClickable = true
                     isFocusable = true
                     setOnClickListener {
-                        WatchHubEngine.selectMode(mode)
+                        WatchHubEngine.selectMode(tile.mode)
                         b.bottomNav.selectedItemId = R.id.nav_watch
                     }
+
+                    // Top row: squircle icon badge + active indicator dot
+                    val topRow = LinearLayout(context).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        addView(makeIconBadge(tile.iconRes, tile.tintHex, 42, 20))
+                        addView(View(context).apply {
+                            layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
+                        })
+                        if (active) {
+                            addView(TextView(context).apply {
+                                text = "ĐANG BẬT"
+                                textSize = 9f
+                                setTypeface(null, Typeface.BOLD)
+                                setTextColor(getColor(R.color.accent_bright))
+                                setBackgroundResource(R.drawable.bg_pill_live)
+                                setPadding(dp(7), dp(3), dp(7), dp(3))
+                            })
+                        }
+                    }
+                    addView(topRow)
+
                     addView(TextView(context).apply {
-                        text = icon
-                        textSize = 24f
-                    })
-                    addView(TextView(context).apply {
-                        text = mode.label
-                        setTextColor(if (active) getColor(R.color.accent) else getColor(R.color.text_primary))
+                        text = tile.title
+                        setTextColor(if (active) getColor(R.color.accent_bright) else getColor(R.color.text_primary))
                         textSize = 15f
                         setTypeface(null, Typeface.BOLD)
-                        setPadding(0, dp(8), 0, dp(3))
+                        setPadding(0, dp(12), 0, dp(3))
                     })
                     addView(TextView(context).apply {
-                        text = desc
+                        text = tile.desc
                         setTextColor(getColor(R.color.text_muted))
                         textSize = 12f
                         maxLines = 2
@@ -523,12 +681,13 @@ class MainActivity : AppCompatActivity() {
     private fun buildMacroDeckPad() {
         val container = b.macroDeckContainer
         container.removeAllViews()
-        for ((rIdx, trio) in WatchHubEngine.macros.chunked(3).withIndex()) {
+        for ((rIdx, trio) in macroTiles.chunked(3).withIndex()) {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                    bottomMargin = dp(8)
-                }
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(10) }
             }
             trio.forEachIndexed { cIdx, m ->
                 val idx = rIdx * 3 + cIdx
@@ -536,10 +695,10 @@ class MainActivity : AppCompatActivity() {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER
                     setBackgroundResource(R.drawable.bg_card)
-                    setPadding(dp(8), dp(12), dp(8), dp(12))
-                    layoutParams = LinearLayout.LayoutParams(0, dp(92), 1f).apply {
-                        if (cIdx > 0) marginStart = dp(4)
-                        if (cIdx < 2) marginEnd = dp(4)
+                    setPadding(dp(8), dp(14), dp(8), dp(14))
+                    layoutParams = LinearLayout.LayoutParams(0, dp(98), 1f).apply {
+                        if (cIdx > 0) marginStart = dp(5)
+                        if (cIdx < 2) marginEnd = dp(5)
                     }
                     isClickable = true
                     isFocusable = true
@@ -547,18 +706,15 @@ class MainActivity : AppCompatActivity() {
                         WatchHubEngine.executeMacro(idx)
                         Toast.makeText(context, "Đang gửi: ${m.title}", Toast.LENGTH_SHORT).show()
                     }
-                    addView(TextView(context).apply {
-                        text = m.icon
-                        textSize = 22f
-                        gravity = Gravity.CENTER
-                    })
+                    addView(makeIconBadge(m.iconRes, m.tintHex, 38, 19))
                     addView(TextView(context).apply {
                         text = m.title
                         setTextColor(getColor(R.color.text_secondary))
-                        textSize = 11f
+                        textSize = 11.5f
+                        setTypeface(null, Typeface.BOLD)
                         gravity = Gravity.CENTER
                         maxLines = 2
-                        setPadding(0, dp(6), 0, 0)
+                        setPadding(0, dp(9), 0, 0)
                     })
                 }
                 row.addView(pad)
@@ -569,11 +725,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun showAskGeminiDialog() {
         val input = EditText(this).apply {
-            hint = "VD: Tom tat 3 quy luat phep bien chung..."
-            setPadding(dp(16), dp(14), dp(16), dp(14))
+            hint = "VD: Tóm tắt 3 quy luật phép biện chứng..."
+            setPadding(dp(18), dp(16), dp(18), dp(16))
         }
         AlertDialog.Builder(this)
-            .setTitle("✨ Hỏi Gemini AI (4G)")
+            .setTitle("Hỏi Gemini AI (4G)")
             .setView(input)
             .setPositiveButton("Hỏi & Đẩy lên đồng hồ") { _, _ ->
                 WatchHubEngine.selectMode(WatchMode.AI_FEED)
@@ -589,8 +745,8 @@ class MainActivity : AppCompatActivity() {
     private fun triggerUpdateCheck(silent: Boolean) {
         if (!silent) {
             b.btnCheckUpdate.isEnabled = false
-            b.btnCheckUpdate.text = "⏳ Đang kiểm tra GitHub Releases..."
-            b.tvUpdateStatus.text = "Đang kết nối GitHub..."
+            b.btnCheckUpdate.text = "Đang kiểm tra GitHub..."
+            b.tvUpdateStatus.text = "Đang kết nối GitHub Releases..."
             b.tvUpdateStatus.setTextColor(getColor(R.color.cyan))
         }
         AppUpdater.checkLatestRelease(this) { release, hasUpdate, error ->
@@ -599,9 +755,9 @@ class MainActivity : AppCompatActivity() {
 
             if (error != null) {
                 if (!silent) {
-                    b.tvUpdateStatus.text = "⚠️ $error"
+                    b.tvUpdateStatus.text = error
                     b.tvUpdateStatus.setTextColor(getColor(R.color.amber))
-                    b.btnCheckUpdate.text = "🔄 Thử kiểm tra lại"
+                    b.btnCheckUpdate.text = "Thử kiểm tra lại"
                     Toast.makeText(this, error, Toast.LENGTH_LONG).show()
                 }
                 return@checkLatestRelease
@@ -610,13 +766,11 @@ class MainActivity : AppCompatActivity() {
             refreshUpdateUi()
 
             if (hasUpdate && release != null) {
-                if (!silent) {
-                    showUpdateDialog(release)
-                }
+                if (!silent) showUpdateDialog(release)
             } else if (!silent && release != null) {
                 val cur = AppUpdater.getCurrentVersionName(this)
-                b.tvUpdateStatus.text = "✅ Bạn đang dùng bản mới nhất (v$cur)"
-                b.tvUpdateStatus.setTextColor(getColor(R.color.accent))
+                b.tvUpdateStatus.text = "Bạn đang dùng phiên bản mới nhất (v$cur)"
+                b.tvUpdateStatus.setTextColor(getColor(R.color.accent_bright))
                 Toast.makeText(this, "Đã là bản mới nhất (v$cur)!", Toast.LENGTH_SHORT).show()
             }
         }
@@ -630,18 +784,22 @@ class MainActivity : AppCompatActivity() {
         if (hasUpdate && rel != null) {
             if (!updateBannerDismissed) {
                 b.updateBanner.visibility = View.VISIBLE
-                b.tvUpdateBannerTitle.text = "🚀 Bản mới ${rel.tagName} đã sẵn sàng!"
-                b.tvUpdateBannerSub.text = "Bản hiện tại v$cur • Dung lượng ${AppUpdater.formatSizeMb(rel.apkSizeBytes)} • Bấm để cập nhật trong app."
+                b.tvUpdateBannerTitle.text = "Có bản cập nhật mới ${rel.tagName}"
+                b.tvUpdateBannerSub.text = "Hiện tại v$cur • ${AppUpdater.formatSizeMb(rel.apkSizeBytes)} • Cập nhật trực tiếp trong app."
             }
-            b.tvUpdateStatus.text = "🆕 Có bản mới ${rel.tagName} (${AppUpdater.formatSizeMb(rel.apkSizeBytes)}) — hiện tại v$cur"
-            b.tvUpdateStatus.setTextColor(getColor(R.color.accent))
-            b.btnCheckUpdate.text = "⬇️ Tải & Cài đặt ${rel.tagName}"
+            b.tvUpdateStatus.text = "Phát hiện bản mới ${rel.tagName} (${AppUpdater.formatSizeMb(rel.apkSizeBytes)}) — hiện tại v$cur"
+            b.tvUpdateStatus.setTextColor(getColor(R.color.accent_bright))
+            b.btnCheckUpdate.text = "Tải & Cài đặt ${rel.tagName}"
+            b.btnCheckUpdate.setIconResource(R.drawable.ic_download)
+            b.btnCheckUpdate.iconTint = ColorStateList.valueOf(Color.parseColor("#041B11"))
             b.btnCheckUpdate.backgroundTintList = ColorStateList.valueOf(getColor(R.color.accent))
             b.btnCheckUpdate.setTextColor(Color.parseColor("#041B11"))
         } else {
             b.updateBanner.visibility = View.GONE
             if (!AppUpdater.isDownloading) {
-                b.btnCheckUpdate.text = "🔄 Kiểm tra cập nhật ngay"
+                b.btnCheckUpdate.text = "Kiểm tra cập nhật ngay"
+                b.btnCheckUpdate.setIconResource(R.drawable.ic_refresh)
+                b.btnCheckUpdate.iconTint = ColorStateList.valueOf(Color.WHITE)
                 b.btnCheckUpdate.backgroundTintList = ColorStateList.valueOf(getColor(R.color.cobalt))
                 b.btnCheckUpdate.setTextColor(Color.WHITE)
             }
@@ -657,15 +815,13 @@ class MainActivity : AppCompatActivity() {
             .ifBlank { "Cải thiện giao diện, hiệu năng và sửa lỗi cho Redmi Watch 5 Active." }
 
         AlertDialog.Builder(this)
-            .setTitle("🚀 Cập nhật ${release.tagName}")
+            .setTitle("Cập nhật ${release.tagName}")
             .setMessage(
                 "Phiên bản hiện tại: v$cur\n" +
                 "Phiên bản mới: ${release.tagName} (${AppUpdater.formatSizeMb(release.apkSizeBytes)})\n\n" +
                 "Có gì mới:\n$cleanNotes"
             )
-            .setPositiveButton("⬇️ Tải & Cài ngay") { _, _ ->
-                startApkDownload(release)
-            }
+            .setPositiveButton("Tải & Cài ngay") { _, _ -> startApkDownload(release) }
             .setNegativeButton("Để sau", null)
             .show()
     }
@@ -674,11 +830,10 @@ class MainActivity : AppCompatActivity() {
         b.pbUpdateDownload.visibility = View.VISIBLE
         b.pbUpdateDownload.progress = 0
         b.btnCheckUpdate.isEnabled = false
-        b.btnCheckUpdate.text = "⬇️ Đang tải ${release.tagName}..."
+        b.btnCheckUpdate.text = "Đang tải ${release.tagName}..."
         b.tvUpdateStatus.text = "Đang tải ${release.apkName}..."
         b.tvUpdateStatus.setTextColor(getColor(R.color.cyan))
 
-        // Build clean progress dialog
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(22), dp(16), dp(22), dp(8))
@@ -691,7 +846,7 @@ class MainActivity : AppCompatActivity() {
         val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
             progress = 0
-            progressTintList = ColorStateList.valueOf(getColor(R.color.accent))
+            progressDrawable = ContextCompat.getDrawable(context, R.drawable.bg_progress_green)
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(10)).apply {
                 topMargin = dp(12)
             }
@@ -733,25 +888,23 @@ class MainActivity : AppCompatActivity() {
 
                 if (error != null || file == null) {
                     val msg = error ?: "Tải thất bại"
-                    b.tvUpdateStatus.text = "⚠️ $msg"
+                    b.tvUpdateStatus.text = msg
                     b.tvUpdateStatus.setTextColor(getColor(R.color.danger))
                     Toast.makeText(this, "Lỗi cập nhật: $msg", Toast.LENGTH_LONG).show()
                     return@downloadApk
                 }
 
-                b.tvUpdateStatus.text = "✅ Đã tải xong ${release.tagName}, đang mở trình cài đặt..."
-                b.tvUpdateStatus.setTextColor(getColor(R.color.accent))
+                b.tvUpdateStatus.text = "Đã tải xong ${release.tagName}, đang mở trình cài đặt..."
+                b.tvUpdateStatus.setTextColor(getColor(R.color.accent_bright))
 
                 if (!AppUpdater.canInstallPackages(this)) {
                     AlertDialog.Builder(this)
                         .setTitle("Cấp quyền cài đặt bản cập nhật")
                         .setMessage(
-                            "Android cần bạn bật quyền \"Cài đặt ứng dụng không xác định\" cho Watch5 Hub (chỉ cần bật 1 lần duy nhất).\n\n" +
-                            "Sau khi bật công tắc và bấm quay lại, bản cập nhật ${release.tagName} sẽ tự động cài ngay!"
+                            "Android cần bạn bật quyền \"Cài đặt ứng dụng không xác định\" cho Watch5 Hub (chỉ cần bật 1 lần).\n\n" +
+                            "Sau khi bật công tắc và bấm quay lại, bản cập nhật ${release.tagName} sẽ tự động mở trình cài đặt!"
                         )
-                        .setPositiveButton("Mở Cài đặt") { _, _ ->
-                            AppUpdater.openInstallPermissionSettings(this)
-                        }
+                        .setPositiveButton("Mở Cài đặt") { _, _ -> AppUpdater.openInstallPermissionSettings(this) }
                         .setNegativeButton("Hủy", null)
                         .show()
                 } else {
@@ -766,7 +919,7 @@ class MainActivity : AppCompatActivity() {
             setText(WatchHubEngine.getCustomDeckRaw())
             minLines = 5
             hint = "Mỗi dòng: Mặt trước | Mặt sau"
-            setPadding(dp(16), dp(14), dp(16), dp(14))
+            setPadding(dp(18), dp(16), dp(18), dp(16))
         }
         AlertDialog.Builder(this)
             .setTitle("Bộ thẻ Flashcard tự nhập")
@@ -776,36 +929,85 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun makeSectionTitle(txt: String) = TextView(this).apply {
-        text = txt
-        setTextColor(getColor(R.color.text_primary))
-        textSize = 16f
-        setTypeface(null, Typeface.BOLD)
+    private fun makeCardHeader(title: String, subtitle: String, iconRes: Int, tintHex: String): LinearLayout {
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(makeIconBadge(iconRes, tintHex, 40, 19))
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), 0, 0, 0)
+                addView(TextView(context).apply {
+                    text = title
+                    setTextColor(getColor(R.color.text_primary))
+                    textSize = 15f
+                    setTypeface(null, Typeface.BOLD)
+                })
+                addView(TextView(context).apply {
+                    text = subtitle
+                    setTextColor(getColor(R.color.text_muted))
+                    textSize = 12f
+                    setPadding(0, dp(2), 0, 0)
+                })
+            })
+        }
     }
 
     private fun makeSubText(txt: String, color: Int = getColor(R.color.text_muted)) = TextView(this).apply {
         text = txt
         setTextColor(color)
         textSize = 13f
-        setPadding(0, dp(6), 0, 0)
+        setPadding(0, dp(8), 0, 0)
     }
 
-    private fun makeLabeledBar(label: String, pct: Int, tint: Int): LinearLayout {
+    private fun makeStatPill(label: String, value: String, colorHex: String): LinearLayout {
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(8), 0, 0)
+            setBackgroundResource(R.drawable.bg_well)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(6)
+            }
             addView(TextView(context).apply {
                 text = label
-                setTextColor(getColor(R.color.text_secondary))
-                textSize = 12f
+                setTextColor(getColor(R.color.text_muted))
+                textSize = 10.5f
+            })
+            addView(TextView(context).apply {
+                text = value
+                setTextColor(Color.parseColor(colorHex))
+                textSize = 14f
+                setTypeface(null, Typeface.BOLD)
+                setPadding(0, dp(2), 0, 0)
+            })
+        }
+    }
+
+    private fun makeRoundedBar(label: String, valueText: String, pct: Int, drawableRes: Int): LinearLayout {
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(12), 0, 0)
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(TextView(context).apply {
+                    text = label
+                    setTextColor(getColor(R.color.text_secondary))
+                    textSize = 12f
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                })
+                addView(TextView(context).apply {
+                    text = valueText
+                    setTextColor(getColor(R.color.text_primary))
+                    textSize = 12f
+                    setTypeface(null, Typeface.BOLD)
+                })
             })
             addView(ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
                 max = 100
                 progress = pct
-                progressTintList = ColorStateList.valueOf(tint)
-                progressBackgroundTintList = ColorStateList.valueOf(getColor(R.color.surface_3))
+                progressDrawable = ContextCompat.getDrawable(context, drawableRes)
                 layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(8)).apply {
-                    topMargin = dp(4)
+                    topMargin = dp(6)
                 }
             })
         }
@@ -813,7 +1015,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun makeRow() = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
-        setPadding(0, dp(12), 0, 0)
+        setPadding(0, dp(14), 0, 0)
     }
 
     private fun makeBtn(label: String, primary: Boolean, onClick: () -> Unit): MaterialButton {
@@ -825,6 +1027,8 @@ class MainActivity : AppCompatActivity() {
             isAllCaps = false
             textSize = 13f
             cornerRadius = dp(12)
+            insetTop = 0
+            insetBottom = 0
             if (primary) {
                 backgroundTintList = ColorStateList.valueOf(getColor(R.color.accent))
                 setTextColor(Color.parseColor("#041B11"))
@@ -832,7 +1036,7 @@ class MainActivity : AppCompatActivity() {
                 setTextColor(getColor(R.color.text_primary))
                 strokeColor = ColorStateList.valueOf(getColor(R.color.border_bright))
             }
-            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(6) }
+            layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(6) }
             setOnClickListener { onClick() }
         }
     }

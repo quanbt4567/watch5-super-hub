@@ -1,18 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/rootContainer"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/bg"
     android:orientation="vertical">
 
-    <!-- Sleek Sticky Top Bar -->
+    <!-- Status-Bar-Safe Top Header -->
     <LinearLayout
+        android:id="@+id/topBar"
         android:layout_width="match_parent"
-        android:layout_height="62dp"
+        android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingHorizontal="18dp">
+        android:paddingHorizontal="20dp"
+        android:paddingTop="14dp"
+        android:paddingBottom="12dp">
 
         <LinearLayout
             android:layout_width="0dp"
@@ -23,18 +27,20 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:letterSpacing="-0.02"
                 android:text="Watch5 Hub"
                 android:textColor="@color/text_primary"
-                android:textSize="20sp"
+                android:textSize="22sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/tvSubtitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Redmi Watch 5 Active • Pro Max"
+                android:layout_marginTop="1dp"
+                android:text="Redmi Watch 5 Active • v2.2.0"
                 android:textColor="@color/text_muted"
-                android:textSize="11sp" />
+                android:textSize="12sp" />
         </LinearLayout>
 
         <TextView
@@ -43,9 +49,9 @@
             android:layout_height="wrap_content"
             android:layout_marginEnd="8dp"
             android:background="@drawable/bg_pill"
-            android:paddingHorizontal="10dp"
+            android:paddingHorizontal="11dp"
             android:paddingVertical="5dp"
-            android:text="○ Tắt"
+            android:text="TẮT"
             android:textColor="@color/text_muted"
             android:textSize="11sp"
             android:textStyle="bold" />
@@ -55,7 +61,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:background="@drawable/bg_pill"
-            android:paddingHorizontal="10dp"
+            android:paddingHorizontal="11dp"
             android:paddingVertical="5dp"
             android:text="4G"
             android:textColor="@color/amber"
@@ -82,11 +88,11 @@
                 android:layout_height="wrap_content"
                 android:gravity="center_horizontal"
                 android:orientation="vertical"
-                android:paddingHorizontal="18dp"
+                android:paddingHorizontal="20dp"
                 android:paddingTop="4dp"
                 android:paddingBottom="24dp">
 
-                <!-- In-App OTA Update Banner (Hidden unless newer GitHub Release exists) -->
+                <!-- In-App OTA Update Banner -->
                 <LinearLayout
                     android:id="@+id/updateBanner"
                     android:layout_width="match_parent"
@@ -94,15 +100,15 @@
                     android:layout_marginBottom="14dp"
                     android:background="@drawable/bg_card_active"
                     android:orientation="vertical"
-                    android:padding="14dp"
+                    android:padding="16dp"
                     android:visibility="gone">
 
                     <TextView
                         android:id="@+id/tvUpdateBannerTitle"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="🚀 Có bản cập nhật mới"
-                        android:textColor="@color/accent"
+                        android:text="Có bản cập nhật mới"
+                        android:textColor="@color/accent_bright"
                         android:textSize="14sp"
                         android:textStyle="bold" />
 
@@ -111,29 +117,33 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
-                        android:text="Tải và cài trực tiếp trong app, không cần vào GitHub."
+                        android:text="Tải và cài trực tiếp trong app."
                         android:textColor="@color/text_secondary"
                         android:textSize="12sp" />
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
+                        android:layout_marginTop="12dp"
                         android:orientation="horizontal">
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnUpdateBannerNow"
                             android:layout_width="0dp"
                             android:layout_height="40dp"
-                            android:layout_marginEnd="6dp"
+                            android:layout_marginEnd="8dp"
                             android:layout_weight="1"
-                            android:text="⬇️ Cập nhật ngay"
+                            android:text="Cập nhật ngay"
                             android:textAllCaps="false"
                             android:textColor="#041B11"
-                            android:textSize="12sp"
+                            android:textSize="13sp"
                             android:textStyle="bold"
                             app:backgroundTint="@color/accent"
-                            app:cornerRadius="12dp" />
+                            app:cornerRadius="12dp"
+                            app:icon="@drawable/ic_download"
+                            app:iconGravity="textStart"
+                            app:iconSize="16dp"
+                            app:iconTint="#041B11" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnUpdateBannerDismiss"
@@ -149,7 +159,7 @@
                     </LinearLayout>
                 </LinearLayout>
 
-                <!-- High-Priority AI Approval Banner (Hidden unless Muse asks) -->
+                <!-- High-Priority AI Approval Banner -->
                 <LinearLayout
                     android:id="@+id/approvalBanner"
                     android:layout_width="match_parent"
@@ -164,7 +174,7 @@
                         android:id="@+id/tvApprovalTitle"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="✋ AI Agent cần duyệt"
+                        android:text="AI Agent cần duyệt"
                         android:textColor="@color/danger"
                         android:textSize="15sp"
                         android:textStyle="bold" />
@@ -190,7 +200,7 @@
                             android:layout_height="44dp"
                             android:layout_marginEnd="6dp"
                             android:layout_weight="1"
-                            android:text="Hủy"
+                            android:text="Từ chối"
                             android:textAllCaps="false"
                             android:textColor="@color/text_primary"
                             app:cornerRadius="12dp"
@@ -202,7 +212,7 @@
                             android:layout_height="44dp"
                             android:layout_marginStart="6dp"
                             android:layout_weight="1"
-                            android:text="DUYỆT"
+                            android:text="Duyệt ngay"
                             android:textAllCaps="false"
                             android:textColor="#041B11"
                             android:textStyle="bold"
@@ -211,211 +221,272 @@
                     </LinearLayout>
                 </LinearLayout>
 
-                <!-- Centered Authentic Redmi Watch 5 Active Hardware Unit -->
+                <!-- Watch Hardware Stage with Subtle Radial Ambient Aura -->
                 <FrameLayout
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp">
-
-                    <!-- Side Crown -->
-                    <View
-                        android:layout_width="7dp"
-                        android:layout_height="46dp"
-                        android:layout_gravity="end|center_vertical"
-                        android:layout_marginEnd="0dp"
-                        android:background="#334155" />
-
-                    <LinearLayout
-                        android:layout_width="256dp"
-                        android:layout_height="304dp"
-                        android:layout_marginEnd="5dp"
-                        android:background="@drawable/bg_watch_bezel"
-                        android:padding="12dp">
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="match_parent"
-                            android:background="@drawable/bg_watch_screen"
-                            android:gravity="center_horizontal"
-                            android:orientation="vertical"
-                            android:paddingHorizontal="14dp"
-                            android:paddingTop="14dp"
-                            android:paddingBottom="16dp">
-
-                            <!-- Watch Status Bar -->
-                            <LinearLayout
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:orientation="horizontal">
-
-                                <TextView
-                                    android:id="@+id/tvWatchBt"
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_weight="1"
-                                    android:fontFamily="monospace"
-                                    android:text="BT ○"
-                                    android:textColor="@color/text_muted"
-                                    android:textSize="11sp"
-                                    android:textStyle="bold" />
-
-                                <TextView
-                                    android:id="@+id/tvWatchClock"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:fontFamily="monospace"
-                                    android:text="17:05"
-                                    android:textColor="@color/text_secondary"
-                                    android:textSize="11sp"
-                                    android:textStyle="bold" />
-                            </LinearLayout>
-
-                            <!-- Mode Tag -->
-                            <TextView
-                                android:id="@+id/tvWatchModeTag"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="10dp"
-                                android:background="@drawable/bg_pill_live"
-                                android:fontFamily="monospace"
-                                android:paddingHorizontal="10dp"
-                                android:paddingVertical="3dp"
-                                android:text="RPG 3 NUT"
-                                android:textColor="@color/accent"
-                                android:textSize="10sp"
-                                android:textStyle="bold" />
-
-                            <!-- 2-Line Watch Media Display -->
-                            <LinearLayout
-                                android:layout_width="match_parent"
-                                android:layout_height="0dp"
-                                android:layout_weight="1"
-                                android:gravity="center"
-                                android:orientation="vertical"
-                                android:paddingHorizontal="4dp">
-
-                                <TextView
-                                    android:id="@+id/tvWatchTitle"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:fontFamily="monospace"
-                                    android:gravity="center"
-                                    android:maxLines="2"
-                                    android:text="T1 Slime Da:32 | HP:100"
-                                    android:textColor="#FFFFFF"
-                                    android:textSize="15sp"
-                                    android:textStyle="bold" />
-
-                                <TextView
-                                    android:id="@+id/tvWatchArtist"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginTop="8dp"
-                                    android:fontFamily="monospace"
-                                    android:gravity="center"
-                                    android:maxLines="2"
-                                    android:text="&lt;&lt;Danh ||Thu &gt;&gt;Hoi(3)"
-                                    android:textColor="#7DD3FC"
-                                    android:textSize="12sp" />
-                            </LinearLayout>
-
-                            <!-- 3 Tactile Circular Buttons -->
-                            <LinearLayout
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:gravity="center"
-                                android:orientation="horizontal">
-
-                                <TextView
-                                    android:id="@+id/btnSimPrev"
-                                    android:layout_width="52dp"
-                                    android:layout_height="52dp"
-                                    android:background="@drawable/bg_circle_btn"
-                                    android:clickable="true"
-                                    android:focusable="true"
-                                    android:gravity="center"
-                                    android:text="⏮"
-                                    android:textColor="#FFFFFF"
-                                    android:textSize="18sp" />
-
-                                <TextView
-                                    android:id="@+id/btnSimCenter"
-                                    android:layout_width="58dp"
-                                    android:layout_height="58dp"
-                                    android:layout_marginHorizontal="14dp"
-                                    android:background="@drawable/bg_circle_btn_accent"
-                                    android:clickable="true"
-                                    android:focusable="true"
-                                    android:gravity="center"
-                                    android:text="⏯"
-                                    android:textColor="#041B11"
-                                    android:textSize="20sp"
-                                    android:textStyle="bold" />
-
-                                <TextView
-                                    android:id="@+id/btnSimNext"
-                                    android:layout_width="52dp"
-                                    android:layout_height="52dp"
-                                    android:background="@drawable/bg_circle_btn"
-                                    android:clickable="true"
-                                    android:focusable="true"
-                                    android:gravity="center"
-                                    android:text="⏭"
-                                    android:textColor="#FFFFFF"
-                                    android:textSize="18sp" />
-                            </LinearLayout>
-                        </LinearLayout>
-                    </LinearLayout>
-                </FrameLayout>
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:text="Mẹo: Bấm nhanh ⏮ rồi ⏭ trên đồng hồ để mở Mini-OS Menu"
-                    android:textColor="@color/text_muted"
-                    android:textSize="12sp" />
-
-                <!-- Primary Service CTA + Menu Row -->
-                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp"
-                    android:orientation="horizontal">
+                    android:gravity="center">
+
+                    <View
+                        android:id="@+id/watchAura"
+                        android:layout_width="320dp"
+                        android:layout_height="320dp"
+                        android:layout_gravity="center"
+                        android:alpha="0.45"
+                        android:background="@drawable/bg_watch_stage_glow" />
+
+                    <FrameLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center"
+                        android:paddingVertical="6dp">
+
+                        <!-- Titanium Rounded Side Crown -->
+                        <View
+                            android:layout_width="7dp"
+                            android:layout_height="44dp"
+                            android:layout_gravity="end|center_vertical"
+                            android:background="@drawable/bg_watch_crown" />
+
+                        <LinearLayout
+                            android:layout_width="246dp"
+                            android:layout_height="292dp"
+                            android:layout_marginEnd="5dp"
+                            android:background="@drawable/bg_watch_bezel"
+                            android:padding="11dp">
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:background="@drawable/bg_watch_screen"
+                                android:gravity="center_horizontal"
+                                android:orientation="vertical"
+                                android:paddingHorizontal="14dp"
+                                android:paddingTop="14dp"
+                                android:paddingBottom="16dp">
+
+                                <!-- Watch Status Row -->
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:gravity="center_vertical"
+                                    android:orientation="horizontal">
+
+                                    <TextView
+                                        android:id="@+id/tvWatchBt"
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_weight="1"
+                                        android:fontFamily="monospace"
+                                        android:text="BT OFF"
+                                        android:textColor="@color/text_muted"
+                                        android:textSize="10sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:id="@+id/tvWatchClock"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:fontFamily="monospace"
+                                        android:text="17:15"
+                                        android:textColor="@color/text_secondary"
+                                        android:textSize="11sp"
+                                        android:textStyle="bold" />
+                                </LinearLayout>
+
+                                <!-- Mode Chip inside Watch -->
+                                <TextView
+                                    android:id="@+id/tvWatchModeTag"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="10dp"
+                                    android:background="@drawable/bg_pill_live"
+                                    android:fontFamily="monospace"
+                                    android:letterSpacing="0.06"
+                                    android:paddingHorizontal="10dp"
+                                    android:paddingVertical="3dp"
+                                    android:text="RPG 3 NUT"
+                                    android:textColor="@color/accent_bright"
+                                    android:textSize="10sp"
+                                    android:textStyle="bold" />
+
+                                <!-- Watch 2-Line Display -->
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="0dp"
+                                    android:layout_weight="1"
+                                    android:gravity="center"
+                                    android:orientation="vertical"
+                                    android:paddingHorizontal="4dp">
+
+                                    <TextView
+                                        android:id="@+id/tvWatchTitle"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:fontFamily="monospace"
+                                        android:gravity="center"
+                                        android:lineSpacingExtra="2dp"
+                                        android:maxLines="2"
+                                        android:text="T1 Slime Da:32 | HP:100"
+                                        android:textColor="#FFFFFF"
+                                        android:textSize="14sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:id="@+id/tvWatchArtist"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="7dp"
+                                        android:fontFamily="monospace"
+                                        android:gravity="center"
+                                        android:maxLines="2"
+                                        android:text="&lt;&lt;Danh ||Thu &gt;&gt;Hoi(3)"
+                                        android:textColor="@color/cyan"
+                                        android:textSize="11sp" />
+                                </LinearLayout>
+
+                                <!-- 3 Tactile Circular Vector Buttons -->
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:gravity="center"
+                                    android:orientation="horizontal">
+
+                                    <ImageButton
+                                        android:id="@+id/btnSimPrev"
+                                        android:layout_width="48dp"
+                                        android:layout_height="48dp"
+                                        android:background="@drawable/bg_circle_btn"
+                                        android:contentDescription="Nút trái"
+                                        android:padding="13dp"
+                                        android:scaleType="fitCenter"
+                                        android:src="@drawable/ic_prev" />
+
+                                    <ImageButton
+                                        android:id="@+id/btnSimCenter"
+                                        android:layout_width="56dp"
+                                        android:layout_height="56dp"
+                                        android:layout_marginHorizontal="14dp"
+                                        android:background="@drawable/bg_circle_btn_accent"
+                                        android:contentDescription="Nút giữa"
+                                        android:padding="15dp"
+                                        android:scaleType="fitCenter"
+                                        android:src="@drawable/ic_play_pause" />
+
+                                    <ImageButton
+                                        android:id="@+id/btnSimNext"
+                                        android:layout_width="48dp"
+                                        android:layout_height="48dp"
+                                        android:background="@drawable/bg_circle_btn"
+                                        android:contentDescription="Nút phải"
+                                        android:padding="13dp"
+                                        android:scaleType="fitCenter"
+                                        android:src="@drawable/ic_next" />
+                                </LinearLayout>
+                            </LinearLayout>
+                        </LinearLayout>
+                    </FrameLayout>
+                </FrameLayout>
+
+                <!-- Flagship Service Connection Card -->
+                <LinearLayout
+                    android:id="@+id/serviceCard"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:background="@drawable/bg_card"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:padding="14dp">
+
+                    <FrameLayout
+                        android:id="@+id/serviceIconBadge"
+                        android:layout_width="44dp"
+                        android:layout_height="44dp"
+                        android:background="@drawable/bg_pill">
+
+                        <ImageView
+                            android:id="@+id/ivServicePower"
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:layout_gravity="center"
+                            android:src="@drawable/ic_power"
+                            app:tint="@color/text_muted" />
+                    </FrameLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginHorizontal="12dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/tvServiceTitle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Kết nối đồng hồ"
+                            android:textColor="@color/text_primary"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvServiceSub"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="Chạm Bật để đồng bộ MediaSession"
+                            android:textColor="@color/text_muted"
+                            android:textSize="11sp" />
+                    </LinearLayout>
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnToggleService"
-                        android:layout_width="0dp"
-                        android:layout_height="54dp"
-                        android:layout_weight="1"
-                        android:text="▶ Khởi chạy Watch5 Service"
+                        android:layout_width="wrap_content"
+                        android:layout_height="40dp"
+                        android:minWidth="74dp"
+                        android:paddingHorizontal="14dp"
+                        android:text="Bật"
                         android:textAllCaps="false"
                         android:textColor="#041B11"
-                        android:textSize="15sp"
+                        android:textSize="13sp"
                         android:textStyle="bold"
                         app:backgroundTint="@color/accent"
-                        app:cornerRadius="16dp" />
+                        app:cornerRadius="12dp" />
 
-                    <com.google.android.material.button.MaterialButton
+                    <ImageButton
                         android:id="@+id/btnWristMenu"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="54dp"
-                        android:layout_marginStart="10dp"
-                        android:text="🧭 Menu"
-                        android:textAllCaps="false"
-                        android:textColor="@color/text_primary"
-                        android:textSize="14sp"
-                        app:cornerRadius="16dp"
-                        app:strokeColor="@color/border_bright" />
+                        android:layout_width="40dp"
+                        android:layout_height="40dp"
+                        android:layout_marginStart="8dp"
+                        android:background="@drawable/bg_pill"
+                        android:contentDescription="Mini-OS Menu"
+                        android:padding="9dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/ic_compass"
+                        app:tint="@color/text_secondary" />
                 </LinearLayout>
+
+                <!-- Quick-Switch Mode Chips -->
+                <HorizontalScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:scrollbars="none">
+
+                    <LinearLayout
+                        android:id="@+id/quickModeStrip"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal" />
+                </HorizontalScrollView>
 
                 <!-- Active Mode Rich Detail Card -->
                 <LinearLayout
                     android:id="@+id/activeModeCard"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp"
+                    android:layout_marginTop="12dp"
                     android:background="@drawable/bg_card"
                     android:orientation="vertical"
                     android:padding="18dp" />
@@ -436,14 +507,14 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:paddingHorizontal="18dp"
-                android:paddingTop="8dp"
+                android:paddingHorizontal="20dp"
+                android:paddingTop="6dp"
                 android:paddingBottom="24dp">
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="8 Ứng dụng cổ tay"
+                    android:text="Ứng dụng cổ tay"
                     android:textColor="@color/text_primary"
                     android:textSize="18sp"
                     android:textStyle="bold" />
@@ -451,11 +522,11 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:layout_marginBottom="14dp"
-                    android:text="Chạm 1 thẻ để đẩy ngay lên màn hình Nhạc của đồng hồ"
+                    android:layout_marginTop="3dp"
+                    android:layout_marginBottom="16dp"
+                    android:text="Chọn ứng dụng để hiển thị trực tiếp lên màn hình Nhạc của đồng hồ"
                     android:textColor="@color/text_muted"
-                    android:textSize="13sp" />
+                    android:textSize="12sp" />
 
                 <LinearLayout
                     android:id="@+id/appsBentoContainer"
@@ -478,8 +549,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:paddingHorizontal="18dp"
-                android:paddingTop="8dp"
+                android:paddingHorizontal="20dp"
+                android:paddingTop="6dp"
                 android:paddingBottom="24dp">
 
                 <!-- PC Telemetry Card -->
@@ -502,16 +573,17 @@
                             android:layout_weight="1"
                             android:text="Máy tính Windows"
                             android:textColor="@color/text_primary"
-                            android:textSize="16sp"
+                            android:textSize="15sp"
                             android:textStyle="bold" />
 
                         <TextView
                             android:id="@+id/tvPcHostName"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Offline"
-                            android:textColor="@color/text_muted"
-                            android:textSize="12sp" />
+                            android:text="Chạy độc lập 4G"
+                            android:textColor="@color/amber"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
                     </LinearLayout>
 
                     <LinearLayout
@@ -540,7 +612,8 @@
                                 android:id="@+id/tvMetricCpu"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_marginTop="2dp"
+                                android:layout_marginTop="3dp"
+                                android:fontFamily="monospace"
                                 android:text="--%"
                                 android:textColor="@color/cobalt"
                                 android:textSize="18sp"
@@ -567,7 +640,8 @@
                                 android:id="@+id/tvMetricRam"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_marginTop="2dp"
+                                android:layout_marginTop="3dp"
+                                android:fontFamily="monospace"
                                 android:text="--%"
                                 android:textColor="@color/purple"
                                 android:textSize="18sp"
@@ -594,7 +668,8 @@
                                 android:id="@+id/tvMetricBat"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_marginTop="2dp"
+                                android:layout_marginTop="3dp"
+                                android:fontFamily="monospace"
                                 android:text="--"
                                 android:textColor="@color/accent"
                                 android:textSize="18sp"
@@ -613,37 +688,43 @@
                             android:id="@+id/btnProfSlide"
                             style="@style/Widget.Material3.Button.OutlinedButton"
                             android:layout_width="0dp"
-                            android:layout_height="40dp"
+                            android:layout_height="38dp"
                             android:layout_marginEnd="6dp"
                             android:layout_weight="1"
-                            android:text="📊 Slide"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:text="Slide"
                             android:textAllCaps="false"
                             android:textSize="12sp"
-                            app:cornerRadius="12dp" />
+                            app:cornerRadius="11dp" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnProfScroll"
                             style="@style/Widget.Material3.Button.OutlinedButton"
                             android:layout_width="0dp"
-                            android:layout_height="40dp"
+                            android:layout_height="38dp"
                             android:layout_marginHorizontal="3dp"
                             android:layout_weight="1"
-                            android:text="📜 Cuộn"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:text="Cuộn trang"
                             android:textAllCaps="false"
                             android:textSize="12sp"
-                            app:cornerRadius="12dp" />
+                            app:cornerRadius="11dp" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnProfMedia"
                             style="@style/Widget.Material3.Button.OutlinedButton"
                             android:layout_width="0dp"
-                            android:layout_height="40dp"
+                            android:layout_height="38dp"
                             android:layout_marginStart="6dp"
                             android:layout_weight="1"
-                            android:text="🔊 Loa"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:text="Âm lượng"
                             android:textAllCaps="false"
                             android:textSize="12sp"
-                            app:cornerRadius="12dp" />
+                            app:cornerRadius="11dp" />
                     </LinearLayout>
                 </LinearLayout>
 
@@ -651,11 +732,11 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="18dp"
+                    android:layout_marginTop="20dp"
                     android:layout_marginBottom="10dp"
-                    android:text="Stream Deck Windows (12 Macro)"
+                    android:text="Stream Deck Windows"
                     android:textColor="@color/text_primary"
-                    android:textSize="16sp"
+                    android:textSize="15sp"
                     android:textStyle="bold" />
 
                 <LinearLayout
@@ -676,9 +757,9 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Tin nhanh &amp; Gemini AI (Chạy thẳng 4G)"
+                        android:text="Tin nhanh &amp; Gemini AI (4G)"
                         android:textColor="@color/text_primary"
-                        android:textSize="16sp"
+                        android:textSize="15sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -686,7 +767,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
-                        android:text="Bấm chọn nguồn để đẩy ngay lên đồng hồ"
+                        android:text="Chọn nguồn tin để đẩy thẳng lên đồng hồ"
                         android:textColor="@color/text_muted"
                         android:textSize="12sp" />
 
@@ -700,56 +781,66 @@
                             android:id="@+id/btnFeedCrypto"
                             style="@style/Widget.Material3.Button.OutlinedButton"
                             android:layout_width="0dp"
-                            android:layout_height="42dp"
+                            android:layout_height="40dp"
                             android:layout_marginEnd="6dp"
                             android:layout_weight="1"
-                            android:text="🪙 Crypto"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:text="Crypto"
                             android:textAllCaps="false"
                             android:textColor="@color/text_primary"
                             android:textSize="12sp"
-                            app:cornerRadius="12dp"
+                            app:cornerRadius="11dp"
                             app:strokeColor="@color/border_bright" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnFeedWeather"
                             style="@style/Widget.Material3.Button.OutlinedButton"
                             android:layout_width="0dp"
-                            android:layout_height="42dp"
+                            android:layout_height="40dp"
                             android:layout_marginHorizontal="3dp"
                             android:layout_weight="1"
-                            android:text="🌤️ Thời tiết"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:text="Thời tiết"
                             android:textAllCaps="false"
                             android:textColor="@color/text_primary"
                             android:textSize="12sp"
-                            app:cornerRadius="12dp"
+                            app:cornerRadius="11dp"
                             app:strokeColor="@color/border_bright" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnFeedHn"
                             style="@style/Widget.Material3.Button.OutlinedButton"
                             android:layout_width="0dp"
-                            android:layout_height="42dp"
+                            android:layout_height="40dp"
                             android:layout_marginStart="6dp"
                             android:layout_weight="1"
-                            android:text="🔥 Tin HN"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:text="Tin HN"
                             android:textAllCaps="false"
                             android:textColor="@color/text_primary"
                             android:textSize="12sp"
-                            app:cornerRadius="12dp"
+                            app:cornerRadius="11dp"
                             app:strokeColor="@color/border_bright" />
                     </LinearLayout>
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnAskGemini"
                         android:layout_width="match_parent"
-                        android:layout_height="48dp"
+                        android:layout_height="46dp"
                         android:layout_marginTop="10dp"
-                        android:text="✨ Hỏi Gemini AI &amp; Đẩy từng trang lên đồng hồ"
+                        android:text="Hỏi Gemini AI &amp; đẩy lên đồng hồ"
                         android:textAllCaps="false"
                         android:textColor="#FFFFFF"
                         android:textStyle="bold"
                         app:backgroundTint="@color/cobalt"
-                        app:cornerRadius="14dp" />
+                        app:cornerRadius="13dp"
+                        app:icon="@drawable/ic_sparkle"
+                        app:iconGravity="textStart"
+                        app:iconSize="17dp"
+                        app:iconTint="#FFFFFF" />
                 </LinearLayout>
             </LinearLayout>
         </ScrollView>
@@ -767,8 +858,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:paddingHorizontal="18dp"
-                android:paddingTop="8dp"
+                android:paddingHorizontal="20dp"
+                android:paddingTop="6dp"
                 android:paddingBottom="24dp">
 
                 <!-- In-App OTA Updater Card -->
@@ -790,7 +881,7 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="Cập nhật ứng dụng (OTA)"
+                            android:text="Cập nhật ứng dụng"
                             android:textColor="@color/text_primary"
                             android:textSize="15sp"
                             android:textStyle="bold" />
@@ -803,8 +894,8 @@
                             android:fontFamily="monospace"
                             android:paddingHorizontal="10dp"
                             android:paddingVertical="3dp"
-                            android:text="v2.1.0"
-                            android:textColor="@color/accent"
+                            android:text="v2.2.0"
+                            android:textColor="@color/accent_bright"
                             android:textSize="11sp"
                             android:textStyle="bold" />
                     </LinearLayout>
@@ -826,21 +917,24 @@
                         android:layout_marginTop="10dp"
                         android:max="100"
                         android:progress="0"
-                        android:progressBackgroundTint="@color/surface_3"
-                        android:progressTint="@color/accent"
+                        android:progressDrawable="@drawable/bg_progress_green"
                         android:visibility="gone" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnCheckUpdate"
                         android:layout_width="match_parent"
-                        android:layout_height="46dp"
+                        android:layout_height="44dp"
                         android:layout_marginTop="12dp"
-                        android:text="🔄 Kiểm tra cập nhật ngay"
+                        android:text="Kiểm tra cập nhật ngay"
                         android:textAllCaps="false"
                         android:textColor="#FFFFFF"
                         android:textStyle="bold"
                         app:backgroundTint="@color/cobalt"
-                        app:cornerRadius="12dp" />
+                        app:cornerRadius="12dp"
+                        app:icon="@drawable/ic_refresh"
+                        app:iconGravity="textStart"
+                        app:iconSize="16dp"
+                        app:iconTint="#FFFFFF" />
                 </LinearLayout>
 
                 <!-- PC Server Connection Card -->
@@ -862,8 +956,8 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:text="Địa chỉ PC (LAN ở nhà hoặc Tailscale khi dùng 4G):"
+                        android:layout_marginTop="10dp"
+                        android:text="Địa chỉ PC (LAN ở nhà hoặc Tailscale khi đi ngoài đường)"
                         android:textColor="@color/text_muted"
                         android:textSize="12sp" />
 
@@ -884,7 +978,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="12dp"
-                        android:text="Gemini API Key (tùy chọn, chạy AI trực tiếp bằng 4G):"
+                        android:text="Gemini API Key (chạy AI trực tiếp bằng 4G)"
                         android:textColor="@color/text_muted"
                         android:textSize="12sp" />
 
@@ -904,14 +998,18 @@
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnSaveSettings"
                         android:layout_width="match_parent"
-                        android:layout_height="46dp"
+                        android:layout_height="44dp"
                         android:layout_marginTop="12dp"
-                        android:text="💾 Lưu cấu hình &amp; Nối lại PC"
+                        android:text="Lưu cấu hình &amp; kết nối lại"
                         android:textAllCaps="false"
                         android:textColor="#041B11"
                         android:textStyle="bold"
                         app:backgroundTint="@color/accent"
-                        app:cornerRadius="12dp" />
+                        app:cornerRadius="12dp"
+                        app:icon="@drawable/ic_save"
+                        app:iconGravity="textStart"
+                        app:iconSize="16dp"
+                        app:iconTint="#041B11" />
                 </LinearLayout>
 
                 <!-- Watch Behavior Toggles -->
@@ -926,7 +1024,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Tùy chỉnh hiển thị &amp; nút đồng hồ"
+                        android:text="Hiển thị &amp; nút đồng hồ"
                         android:textColor="@color/text_primary"
                         android:textSize="15sp"
                         android:textStyle="bold" />
@@ -937,7 +1035,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
                         android:checked="true"
-                        android:text="Bỏ dấu Tiếng Việt (tránh lỗi font đồng hồ)"
+                        android:text="Bỏ dấu Tiếng Việt trên đồng hồ (tránh lỗi font)"
                         android:textColor="@color/text_secondary"
                         android:textSize="13sp" />
 
@@ -946,7 +1044,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:checked="true"
-                        android:text="Bấm nhanh ⏮ rồi ⏭ mở Mini-OS Menu"
+                        android:text="Bấm nhanh Trái rồi Phải để mở Mini-OS Menu"
                         android:textColor="@color/text_secondary"
                         android:textSize="13sp" />
 
@@ -955,7 +1053,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:checked="false"
-                        android:text="Flashcard 2 nút: Bấm ⏮ để lật Anh ↔ Việt"
+                        android:text="Flashcard 2 nút: Bấm Trái để lật Anh / Việt"
                         android:textColor="@color/text_secondary"
                         android:textSize="13sp" />
 
@@ -965,11 +1063,15 @@
                         android:layout_width="match_parent"
                         android:layout_height="44dp"
                         android:layout_marginTop="10dp"
-                        android:text="🔋 Mở cài đặt Pin (chọn Không hạn chế cho HyperOS)"
+                        android:text="Cài đặt Pin nền (chọn Không hạn chế)"
                         android:textAllCaps="false"
                         android:textColor="@color/text_primary"
                         android:textSize="12sp"
                         app:cornerRadius="12dp"
+                        app:icon="@drawable/ic_battery"
+                        app:iconGravity="textStart"
+                        app:iconSize="16dp"
+                        app:iconTint="@color/text_secondary"
                         app:strokeColor="@color/border_bright" />
                 </LinearLayout>
 
@@ -997,7 +1099,7 @@
                         android:layout_marginTop="10dp"
                         android:background="@drawable/bg_well"
                         android:fontFamily="monospace"
-                        android:minHeight="110dp"
+                        android:minHeight="104dp"
                         android:padding="12dp"
                         android:text="Sẵn sàng."
                         android:textColor="#93C5FD"
@@ -1007,21 +1109,31 @@
         </ScrollView>
     </FrameLayout>
 
-    <!-- Sleek Bottom Navigation -->
-    <View
+    <!-- Gesture-Bar-Safe Sleek Bottom Navigation -->
+    <LinearLayout
+        android:id="@+id/bottomNavWrap"
         android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:background="@color/border" />
-
-    <com.google.android.material.bottomnavigation.BottomNavigationView
-        android:id="@+id/bottomNav"
-        android:layout_width="match_parent"
-        android:layout_height="68dp"
+        android:layout_height="wrap_content"
         android:background="@color/nav_bg"
-        app:itemActiveIndicatorStyle="@null"
-        app:itemIconTint="@color/nav_item_color"
-        app:itemTextColor="@color/nav_item_color"
-        app:labelVisibilityMode="labeled"
-        app:menu="@menu/bottom_nav_menu" />
+        android:orientation="vertical">
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/border" />
+
+        <com.google.android.material.bottomnavigation.BottomNavigationView
+            android:id="@+id/bottomNav"
+            android:layout_width="match_parent"
+            android:layout_height="64dp"
+            android:background="@android:color/transparent"
+            app:elevation="0dp"
+            app:itemActiveIndicatorStyle="@null"
+            app:itemIconSize="22dp"
+            app:itemIconTint="@color/nav_item_color"
+            app:itemTextColor="@color/nav_item_color"
+            app:labelVisibilityMode="labeled"
+            app:menu="@menu/bottom_nav_menu" />
+    </LinearLayout>
 
 </LinearLayout>
