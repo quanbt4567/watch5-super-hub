@@ -1,0 +1,9 @@
+{
+  "name": "watch5-hub",
+  "version": "1.0.0",
+  "description": "Zero-APK MediaSession Hub & Windows Companion Server for Redmi Watch 5 Active + Gadgetbridge",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  }
+}

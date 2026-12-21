@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#090c10" />
+  <title>Watch5 Super Hub v2</title>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-dot" id="bridge-dot"></div>
+        <div>
+          <h1>Watch5 Super Hub <span class="ver-tag">v3</span></h1>
+          <p class="subtitle">Redmi Watch 5 Active • Mini-OS 3 Nút • Zero-APK</p>
+        </div>
+      </div>
+      <div class="status-badges">
+        <span class="pill pill-muted" id="pc-status-pill">PC: Đang nối...</span>
+      </div>
+    </header>
+
+    <!-- Hero: Activation + Live Watch Simulator -->
+    <section class="hero-grid">
+      <div class="control-card">
+        <div class="control-head">
+          <div>
+            <h2>Cầu nối MediaSession & Mini-OS Cổ Tay</h2>
+            <p class="hint">
+              Bật cầu nối 1 lần trên điện thoại rồi cất túi quần. Trên đồng hồ, bấm nhanh <code>&lt;&lt;</code> rồi <code>&gt;&gt;</code> (trong 1 giây) để mở <strong>Menu chuyển 7 app ngay trên cổ tay</strong>!
+            </p>
+          </div>
+          <div class="cta-row">
+            <button id="btn-toggle-bridge" class="btn btn-primary btn-lg">▶ Kích hoạt Watch Bridge</button>
+            <button id="btn-wrist-menu" class="btn btn-ghost" title="Mở Mini-OS Launcher trên đồng hồ">🧭 Menu ĐH</button>
+          </div>
+        </div>
+
+        <div class="quick-toggles">
+          <label class="toggle-chip">
+            <input type="checkbox" id="opt-ascii" checked />
+            <span>Bỏ dấu TV (ASCII Safe)</span>
+          </label>
+          <label class="toggle-chip">
+            <input type="checkbox" id="opt-combo-menu" checked />
+            <span>Tổ hợp <code>&lt;&lt;</code>+<code>&gt;&gt;</code> mở Menu</span>
+          </label>
+          <label class="toggle-chip">
+            <input type="checkbox" id="opt-wakelock" />
+            <span>Giữ sáng màn hình</span>
+          </label>
+          <label class="toggle-chip">
+            <input type="checkbox" id="opt-sound-cue" checked />
+            <span>Bíp khi hết giờ</span>
+          </label>
+        </div>
+
+        <div class="bridge-tip">
+          💡 <strong>An toàn 100% app ngân hàng:</strong> Không cài APK ngoài, không bật Trợ năng. Đảm bảo <strong>Gadgetbridge</strong> đã được cấp quyền đọc thông báo.
+        </div>
+      </div>
+
+      <!-- Redmi Watch 5 Active Simulator -->
+      <div class="watch-preview-wrap">
+        <div class="watch-bezel" aria-label="Mô phỏng Redmi Watch 5 Active">
+          <div class="watch-crown"></div>
+          <div class="watch-screen">
+            <div class="watch-status-bar">
+              <span class="watch-bt" id="watch-bt-state">BT ○ OFF</span>
+              <span class="watch-clock" id="watch-clock">13:55</span>
+            </div>
+            <div class="watch-mode-tag" id="watch-mode-tag">RPG 3 NUT</div>
+            <div class="watch-media-text">
+              <div class="watch-title" id="watch-title">Watch5 Hub San Sang</div>
+              <div class="watch-artist" id="watch-artist">Bam Kich Hoat tren DT</div>
+            </div>
+            <div class="watch-controls">
+              <button class="watch-btn" data-watch-btn="prev" title="Nút Trước (<<)">⏮</button>
+              <button class="watch-btn watch-btn-main" data-watch-btn="center" title="Nút Giữa (||)">⏯</button>
+              <button class="watch-btn" data-watch-btn="next" title="Nút Tiếp (>>)">⏭</button>
+            </div>
+          </div>
+        </div>
+        <p class="watch-caption">Test 3 nút hoặc bấm nhanh ⏮ rồi ⏭ để mở Mini-OS</p>
+      </div>
+    </section>
+
+    <!-- Navigation Tabs (7 Wrist Apps + 2 Dashboards) -->
+    <nav class="mode-tabs" role="tablist">
+      <button class="mode-tab active" data-mode="rpg">⚔️ RPG 3 Nút</button>
+      <button class="mode-tab" data-mode="flashcard">🃏 Flashcard</button>
+      <button class="mode-tab" data-mode="pc">💻 PC HUD</button>
+      <button class="mode-tab" data-mode="macro">🎛️ Macro PC</button>
+      <button class="mode-tab" data-mode="ai">🤖 AI & Feed</button>
+      <button class="mode-tab" data-mode="score">🏆 Tỷ số & Gym</button>
+      <button class="mode-tab" data-mode="pomodoro">⏱️ Pomodoro</button>
+      <button class="mode-tab tab-tool" data-mode="auto">⚡ Automation</button>
+      <button class="mode-tab tab-tool" data-mode="health">📊 Sức khỏe</button>
+      <button class="mode-tab tab-tool" data-mode="watchface">🐉 Mặt ĐH & Khóa PC</button>
+    </nav>
+
+    <main class="panels">
+      <!-- 1. RPG -->
+      <section class="panel active" id="panel-rpg">
+        <div class="panel-header">
+          <div>
+            <h3>Hầm Ngục 3 Nút (Text RPG)</h3>
+            <p class="hint"><code>&lt;&lt;</code> Đánh / Mua +ATK • <code>||</code> Thủ & Phản đòn / Đi tiếp • <code>&gt;&gt;</code> Hồi máu / Mua bình</p>
+          </div>
+          <button class="btn btn-ghost" id="btn-rpg-reset">Chơi lại</button>
+        </div>
+        <div class="stats-row">
+          <div class="stat-box"><span>Tầng</span><strong id="rpg-floor">1</strong></div>
+          <div class="stat-box"><span>Máu (HP)</span><strong id="rpg-hp">100/100</strong></div>
+          <div class="stat-box"><span>Tấn công</span><strong id="rpg-atk">14</strong></div>
+          <div class="stat-box"><span>Bình máu</span><strong id="rpg-potions">3</strong></div>
+          <div class="stat-box"><span>Vàng</span><strong id="rpg-gold">0G</strong></div>
+        </div>
+        <div class="enemy-banner">
+          <span id="rpg-enemy-name">Slime Đá</span>
+          <span id="rpg-enemy-hp">HP: 32 / 32</span>
+        </div>
+        <div class="log-box" id="rpg-log"></div>
+      </section>
+
+      <!-- 2. FLASHCARD -->
+      <section class="panel" id="panel-flashcard">
+        <div class="panel-header">
+          <div>
+            <h3>Flashcard Cổ Tay</h3>
+            <p class="hint"><code>&lt;&lt;</code> Chưa thuộc (đẩy cuối) • <code>||</code> Lật mặt thẻ • <code>&gt;&gt;</code> Đã thuộc / Thẻ tiếp</p>
+          </div>
+          <div class="inline-actions">
+            <select id="fc-deck-select" class="select-input">
+              <option value="ielts">IELTS & Tech Vocab (12 thẻ)</option>
+              <option value="triet">Ôn nhanh Triết học Mác-Lênin (10 thẻ)</option>
+              <option value="custom">Bộ thẻ tự nhập</option>
+            </select>
+            <button class="btn btn-ghost" id="btn-fc-reset">Học lại</button>
+          </div>
+        </div>
+        <div class="fc-card-display" id="fc-card-display" style="cursor:pointer;" title="Chạm để lật thẻ">
+          <div class="fc-meta">
+            <span id="fc-progress">Thẻ 1 / 12</span>
+            <span id="fc-side-badge" class="pill pill-accent">Mặt trước</span>
+          </div>
+          <div class="fc-front" id="fc-front-text">Ubiquitous</div>
+          <div class="fc-back" id="fc-back-text">Bấm nút giữa (||) trên đồng hồ hoặc chạm vào thẻ để xem nghĩa</div>
+        </div>
+        <div class="quick-toggles">
+          <label class="toggle-chip">
+            <input type="checkbox" id="opt-fc-prev-flip" />
+            <span>Chế độ 2 nút: Bấm <code>&lt;&lt;</code> để lật Anh ↔ Việt (nếu đồng hồ không gửi nút <code>||</code>)</span>
+          </label>
+        </div>
+        <details class="accordion">
+          <summary>Chỉnh sửa / Dán bộ thẻ tự nhập (<code>Mặt trước | Mặt sau</code>)</summary>
+          <textarea id="fc-custom-input" rows="5" class="text-area"></textarea>
+          <div class="inline-actions" style="margin-top: 8px;">
+            <button class="btn btn-primary" id="btn-fc-save-custom">Lưu & Chọn bộ tự nhập</button>
+          </div>
+        </details>
+      </section>
+
+      <!-- 3. PC HUD & SLIDE REMOTE -->
+      <section class="panel" id="panel-pc">
+        <div class="panel-header">
+          <div>
+            <h3>PC Live HUD & Remote Slide</h3>
+            <p class="hint">Hiển thị CPU/RAM/Pin máy tính theo thời gian thực + điều khiển PowerPoint/Cuộn trang/Âm lượng.</p>
+          </div>
+          <span class="pill pill-muted" id="pc-host-badge">PC: --</span>
+        </div>
+        <div class="stats-row">
+          <div class="stat-box"><span>CPU</span><strong id="pc-cpu">--%</strong></div>
+          <div class="stat-box"><span>RAM</span><strong id="pc-ram">--</strong></div>
+          <div class="stat-box"><span>Pin Laptop</span><strong id="pc-bat">--</strong></div>
+        </div>
+        <div class="sub-block">
+          <label class="field-label">Chức năng 3 nút đồng hồ:</label>
+          <div class="segmented" id="pc-profile-group">
+            <button class="seg-btn active" data-profile="slides">📊 Slide (← / Đen / →)</button>
+            <button class="seg-btn" data-profile="scroll">📜 Cuộn (PgUp / Space / PgDn)</button>
+            <button class="seg-btn" data-profile="media">🔊 PC Media (Vol- / Play / Vol+)</button>
+          </div>
+        </div>
+        <div class="sub-block">
+          <label class="field-label">Đẩy thông báo tức thì lên đồng hồ (Webhook DevOps):</label>
+          <div class="webhook-form">
+            <input type="text" id="hud-input-title" class="text-input" placeholder="Dòng 1 (VD: Build xong!)" maxlength="48" />
+            <input type="text" id="hud-input-artist" class="text-input" placeholder="Dòng 2 (VD: 0 loi - 12s)" maxlength="48" />
+            <button class="btn btn-primary" id="btn-send-hud">Bắn lên ĐH</button>
+            <button class="btn btn-ghost" id="btn-clear-hud">Xóa</button>
+          </div>
+          <pre class="code-snippet" id="webhook-curl"></pre>
+        </div>
+        <div class="sub-block">
+          <label class="field-label">Địa chỉ mở trên Chrome điện thoại (cùng Wi-Fi):</label>
+          <div id="lan-urls-list" class="lan-list">Đang lấy IP LAN...</div>
+        </div>
+      </section>
+
+      <!-- 4. WRIST MACRO DECK -->
+      <section class="panel" id="panel-macro">
+        <div class="panel-header">
+          <div>
+            <h3>Wrist Stream Deck / Macro PC</h3>
+            <p class="hint">Trên đồng hồ: <code>&lt;&lt;</code> / <code>&gt;&gt;</code> chọn lệnh Windows • <code>||</code> thực thi ngay lập tức!</p>
+          </div>
+          <span class="pill pill-accent" id="macro-last-status">Sẵn sàng</span>
+        </div>
+        <div class="macro-grid" id="macro-grid"></div>
+      </section>
+
+      <!-- 5. AI COPILOT & LIVE FEED READER -->
+      <section class="panel" id="panel-ai">
+        <div class="panel-header">
+          <div>
+            <h3>Wrist AI Copilot & Live Feed Reader</h3>
+            <p class="hint"><code>&lt;&lt;</code> Trang trước • <code>&gt;&gt;</code> Trang sau • <code>||</code> Làm mới dữ liệu ngay từ cổ tay</p>
+          </div>
+          <span class="pill pill-accent" id="ai-page-badge">Trang 1/1</span>
+        </div>
+
+        <div class="sub-block">
+          <label class="field-label">Nguồn tin Real-time (Không cần API Key):</label>
+          <div class="feed-bar">
+            <button class="btn btn-ghost feed-btn active" data-feed="pc">🖥️ Tóm tắt PC</button>
+            <button class="btn btn-ghost feed-btn" data-feed="crypto">🪙 Giá Crypto</button>
+            <button class="btn btn-ghost feed-btn" data-feed="weather">🌤️ Thời tiết VN</button>
+            <button class="btn btn-ghost feed-btn" data-feed="hn">🔥 Tin HackerNews</button>
+            <input type="text" id="feed-city-input" class="text-input city-input" value="Ho Chi Minh" title="Thành phố thời tiết" />
+          </div>
+        </div>
+
+        <div class="fc-card-display">
+          <div class="fc-meta">
+            <span id="ai-source-label">Nguồn: Tóm tắt PC</span>
+            <span id="ai-page-progress">1 / 1</span>
+          </div>
+          <div class="fc-front" id="ai-line1">Chưa tải dữ liệu</div>
+          <div class="fc-back" id="ai-line2">Chọn nguồn tin bên trên hoặc bấm || trên đồng hồ</div>
+        </div>
+
+        <details class="accordion">
+          <summary>Hỏi Gemini AI (Tùy chọn — tự cắt ngắn đọc từng trang trên đồng hồ)</summary>
+          <div class="sub-block" style="margin-top: 10px;">
+            <input type="password" id="gemini-key-input" class="text-input" placeholder="Dán GEMINI_API_KEY (lưu tạm trong phiên trình duyệt này, hoặc set biến môi trường trên PC)" />
+            <div class="webhook-form" style="grid-template-columns: 1fr auto;">
+              <input type="text" id="ai-prompt-input" class="text-input" placeholder="VD: Tom tat 3 quy luat phep bien chung duy vat..." />
+              <button class="btn btn-primary" id="btn-ask-ai">Hỏi & Đẩy lên ĐH</button>
+            </div>
+          </div>
+        </details>
+      </section>
+
+      <!-- 6. SCOREBOARD & GYM COUNTER -->
+      <section class="panel" id="panel-score">
+        <div class="panel-header">
+          <div>
+            <h3>Bảng Tỷ Số Thể Thao & Đếm Hiệp Gym</h3>
+            <p class="hint" id="score-hint"><code>&lt;&lt;</code> +1 Đội A • <code>||</code> Hoàn tác • <code>&gt;&gt;</code> +1 Đội B</p>
+          </div>
+          <div class="segmented" style="max-width: 280px;" id="score-submode-group">
+            <button class="seg-btn active" data-sub="match">⚽ Tỷ số</button>
+            <button class="seg-btn" data-sub="gym">🏋️ Tập Gym</button>
+          </div>
+        </div>
+
+        <!-- Match Scoreboard -->
+        <div id="score-match-box">
+          <div class="score-board">
+            <div class="team-card">
+              <input type="text" id="team-a-name" class="team-input" value="DOI A" maxlength="10" />
+              <div class="score-num" id="team-a-score">0</div>
+              <button class="btn btn-ghost btn-sm" id="btn-team-a-plus">+1 Điểm</button>
+            </div>
+            <div class="score-vs">:</div>
+            <div class="team-card">
+              <input type="text" id="team-b-name" class="team-input" value="DOI B" maxlength="10" />
+              <div class="score-num" id="team-b-score">0</div>
+              <button class="btn btn-ghost btn-sm" id="btn-team-b-plus">+1 Điểm</button>
+            </div>
+          </div>
+          <div class="inline-actions" style="margin-top: 12px; justify-content: center;">
+            <button class="btn btn-ghost" id="btn-score-undo">↩ Hoàn tác</button>
+            <button class="btn btn-ghost" id="btn-score-reset">Đặt lại 0 - 0</button>
+          </div>
+        </div>
+
+        <!-- Gym Set & Rest Timer -->
+        <div id="score-gym-box" style="display:none;">
+          <div class="stats-row">
+            <div class="stat-box"><span>Hiệp hiện tại</span><strong id="gym-set">0 / 4</strong></div>
+            <div class="stat-box"><span>Đếm ngược nghỉ</span><strong id="gym-rest-clock">01:00</strong></div>
+            <div class="stat-box"><span>Trạng thái</span><strong id="gym-status">Sẵn sàng</strong></div>
+          </div>
+          <div class="pomo-config" style="margin-top: 12px;">
+            <label>Mục tiêu hiệp: <input type="number" id="gym-target-sets" class="num-input" value="4" min="1" max="30" /></label>
+            <label>Nghỉ (giây): <input type="number" id="gym-rest-sec" class="num-input" value="60" min="10" max="300" /></label>
+            <button class="btn btn-ghost" id="btn-gym-reset">Reset Gym</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 7. POMODORO -->
+      <section class="panel" id="panel-pomodoro">
+        <div class="panel-header">
+          <div>
+            <h3>Pomodoro Focus Timer</h3>
+            <p class="hint"><code>&lt;&lt;</code> Đặt lại phiên • <code>||</code> Chạy / Tạm dừng • <code>&gt;&gt;</code> Đổi Tập trung / Nghỉ</p>
+          </div>
+          <span class="pill pill-accent" id="pomo-phase-badge">Tập trung</span>
+        </div>
+        <div class="pomo-display">
+          <div class="pomo-timer" id="pomo-timer">25:00</div>
+          <div class="pomo-meta" id="pomo-meta">Phiên 1 • Đang tạm dừng</div>
+        </div>
+        <div class="pomo-config">
+          <label>Tập trung (phút): <input type="number" id="pomo-focus-min" class="num-input" value="25" min="1" max="120" /></label>
+          <label>Nghỉ (phút): <input type="number" id="pomo-break-min" class="num-input" value="5" min="1" max="60" /></label>
+          <button class="btn btn-ghost" id="btn-pomo-apply">Áp dụng</button>
+        </div>
+      </section>
+
+      <!-- 8. AUTOMATION, NTFY & WRIST AI APPROVAL -->
+      <section class="panel" id="panel-auto">
+        <div class="panel-header">
+          <div>
+            <h3>⚡ Automation, Rung Thông Báo & Duyệt Lệnh AI (Muse)</h3>
+            <p class="hint">Kết nối Muse / AI Agent / Script PC để <strong>rung đồng hồ báo tin</strong>, đẩy báo cáo nhiều trang, theo dõi trang web, và <strong>hỏi duyệt 3 nút ngay trên cổ tay</strong>.</p>
+          </div>
+          <span class="pill pill-muted" id="auto-ntfy-pill">ntfy: Chưa cài</span>
+        </div>
+
+        <!-- Active Wrist Approval Box -->
+        <div class="approval-card" id="auto-approval-card">
+          <div class="panel-header">
+            <div>
+              <h4>✋ Yêu cầu duyệt từ AI Agent (Human-in-the-Loop)</h4>
+              <p class="hint" id="auto-approval-desc">Khi Muse/Script gọi <code>POST /api/ask-watch</code>, đồng hồ tự hiện câu hỏi + 3 nút chọn và chờ bạn bấm trên cổ tay.</p>
+            </div>
+            <button class="btn btn-ghost btn-sm" id="btn-test-ask">🧪 Test duyệt (Muse Demo)</button>
+          </div>
+          <div id="auto-approval-active" style="display:none;" class="approval-active-box">
+            <div class="approval-q" id="auto-approval-q"></div>
+            <div class="approval-detail" id="auto-approval-detail"></div>
+            <div class="inline-actions" style="margin-top: 8px;">
+              <button class="btn btn-ghost btn-sm" data-ask-choice="left" id="btn-ask-left">⏮ Hủy</button>
+              <button class="btn btn-ghost btn-sm" data-ask-choice="center" id="btn-ask-center">⏯ Xem</button>
+              <button class="btn btn-primary btn-sm" data-ask-choice="right" id="btn-ask-right">⏭ DUYỆT</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ntfy Vibration Bridge Setup -->
+        <div class="sub-block">
+          <label class="field-label">🔔 Cầu nối rung đồng hồ thật qua <code>ntfy.sh</code> (cài app ntfy từ Google Play → đăng ký topic này → bật ntfy trong Gadgetbridge):</label>
+          <div class="webhook-form">
+            <input type="text" id="auto-ntfy-topic" class="text-input" placeholder="Topic bí mật (VD: mq-watch5-8f3a9k)" />
+            <input type="text" id="auto-notify-test-msg" class="text-input" placeholder="Nội dung test rung đồng hồ..." value="Muse: Da hoan thanh tac vu tren PC!" />
+            <button class="btn btn-ghost" id="btn-gen-topic">🎲 Tạo Topic</button>
+            <button class="btn btn-primary" id="btn-save-and-test-ntfy">💾 Lưu & Test Rung</button>
+          </div>
+        </div>
+
+        <!-- Web Watcher Manager -->
+        <div class="sub-block">
+          <label class="field-label">👁️ Web Watcher — Tự động canh trang web (thông báo trường, giá, từ khóa) & rung đồng hồ khi thay đổi:</label>
+          <div class="watcher-form">
+            <input type="text" id="wt-name" class="text-input" placeholder="Tên (VD: Cong thong tin)" />
+            <input type="url" id="wt-url" class="text-input" placeholder="https://example.com/..." />
+            <input type="text" id="wt-keyword" class="text-input" placeholder="Từ khóa (tùy chọn)" />
+            <input type="number" id="wt-interval" class="num-input" value="10" min="1" max="1440" title="Chu kỳ kiểm tra (phút)" />
+            <button class="btn btn-primary" id="btn-add-watcher">+ Thêm</button>
+          </div>
+          <div id="watcher-list" class="watcher-list"></div>
+        </div>
+
+        <!-- Copyable Commands for Muse / Scripts -->
+        <details class="accordion">
+          <summary>📋 Lệnh chuẩn cho Muse / AI Agent / PowerShell gọi trực tiếp</summary>
+          <pre class="code-snippet" style="margin-top: 8px;"># 1. Rung dong ho bao tin:
+python tools/watch_cli.py notify "Muse Bao Tin" "Da dien xong form dang ky!" --priority high
+
+# 2. Hoi duyet 3 nut tren dong ho (Muse dung cho ban bam &lt;&lt; Huy hoac &gt;&gt; DUYET):
+python tools/watch_cli.py ask "Duyet gui email cho Thay?" --left Huy --center Xem --right DUYET
+
+# 3. Day bao cao / tom tat dai cat thanh nhieu trang doc tren dong ho:
+python tools/watch_cli.py pages "Muse Summary" "Noi dung tom tat dai..." --notify
+
+# 4. Canh tien trinh PC (render/tai file) chay xong la rung dong ho + tat man hinh:
+python tools/watch_cli.py wait-proc ffmpeg.exe --then-screen-off</pre>
+        </details>
+
+        <div class="sub-block">
+          <label class="field-label">Lịch sử thông báo gần đây:</label>
+          <div class="log-box log-sm" id="auto-notify-log"></div>
+        </div>
+      </section>
+
+      <!-- 9. HEALTH ANALYTICS DASHBOARD (GADGETBRIDGE SQLITE) -->
+      <section class="panel" id="panel-health">
+        <div class="panel-header">
+          <div>
+            <h3>Dashboard Sức Khỏe (Gadgetbridge SQLite)</h3>
+            <p class="hint">Tải file <code>Gadgetbridge.db</code> xuất từ điện thoại để phân tích bước chân, giấc ngủ, nhịp tim nghỉ & heatmap 30 ngày.</p>
+          </div>
+          <div class="inline-actions">
+            <label class="btn btn-primary" style="cursor:pointer;">
+              📂 Chọn Gadgetbridge.db
+              <input type="file" id="health-file-input" accept=".db,.sqlite,.sqlite3" style="display:none;" />
+            </label>
+            <button class="btn btn-ghost" id="btn-health-demo">✨ Dữ liệu mẫu 30 ngày</button>
+          </div>
+        </div>
+
+        <div id="health-source-bar" class="bridge-tip">Chưa nạp dữ liệu — bấm <strong>Dữ liệu mẫu 30 ngày</strong> để xem trước hoặc chọn file <code>Gadgetbridge.db</code> thật của bạn.</div>
+
+        <div class="stats-row" id="health-kpis">
+          <div class="stat-box"><span>TB Bước/ngày</span><strong id="hl-avg-steps">--</strong></div>
+          <div class="stat-box"><span>TB Ngủ/đêm</span><strong id="hl-avg-sleep">--</strong></div>
+          <div class="stat-box"><span>Nhịp tim nghỉ TB</span><strong id="hl-avg-rhr">--</strong></div>
+          <div class="stat-box"><span>Chuỗi ≥6k bước</span><strong id="hl-streak">--</strong></div>
+        </div>
+
+        <div class="chart-card">
+          <h4>Biểu đồ Bước chân 30 ngày gần nhất</h4>
+          <div id="chart-steps" class="svg-chart-wrap"></div>
+        </div>
+
+        <div class="chart-card">
+          <h4>Heatmap Hoạt động 30 ngày & Tương quan Ngủ ↔ Nhịp tim</h4>
+          <div id="chart-heatmap" class="heatmap-grid"></div>
+          <ul id="health-insights" class="insight-list"></ul>
+        </div>
+      </section>
+
+      <!-- 9. WATCHFACE PACK & BLUETOOTH PROXIMITY LOCK -->
+      <section class="panel" id="panel-watchface">
+        <div class="panel-header">
+          <div>
+            <h3>Mặt Đồng Hồ Thú Ảo Tiến Hóa (320×385) & Khóa PC Tự Động</h3>
+            <p class="hint">Bộ tài nguyên chuẩn EasyFace Gen2 đã tạo sẵn trong thư mục <code>watchface_pack/</code> + hệ thống tự khóa Windows khi rời bàn.</p>
+          </div>
+        </div>
+
+        <div class="sub-block">
+          <label class="field-label">Xem trước 5 cấp độ tiến hóa theo số bước chân (Trứng → Rồng Con → Rồng Lửa → Bão Tố → Huyền Thoại) + Nút ẩn HUB:</label>
+          <div class="wf-preview-box">
+            <img src="/watchface/preview_all_stages.png" alt="Watchface 5 Evolution Stages" class="wf-img" />
+          </div>
+          <div class="inline-actions" style="margin-top: 6px;">
+            <a href="/watchface/CyberDragonProMax_v2.bin" download="CyberDragonProMax_v2.bin" class="btn btn-primary" style="text-decoration:none;">
+              ⬇️ Tải CyberDragonProMax_v2.bin (Mặt ĐH Pro Max v2)
+            </a>
+            <a href="/watchface/Watch5SuperHub_ProMax.apk" download="Watch5SuperHub_ProMax.apk" class="btn btn-ghost" style="text-decoration:none;">
+              📱 Tải Watch5SuperHub_ProMax.apk (App Android Pro Max)
+            </a>
+          </div>
+          <p class="hint">
+            <strong>Cách nạp lên đồng hồ trong 30 giây:</strong> Bấm nút tải <code>CyberDragonHub.bin</code> ở trên về điện thoại → mở Trình quản lý tệp (Files) → chạm vào <code>CyberDragonHub.bin</code> → chọn mở bằng <strong>Gadgetbridge (FW/App Installer)</strong> → bấm <strong>Cài đặt (Install)</strong>! (Giữ đồng hồ gần điện thoại tới khi đạt 100%, luôn giữ sẵn ít nhất 1 mặt mặc định trên đồng hồ).
+          </p>
+        </div>
+
+        <hr class="divider" />
+
+        <div class="sub-block">
+          <div class="panel-header">
+            <div>
+              <h4>🔒 Tự động khóa Windows khi rời bàn (Proximity Auto-Lock)</h4>
+              <p class="hint">Hai cách hoạt động: (1) Watchdog nhịp tim từ điện thoại khi mất Wi-Fi/tab đóng, hoặc (2) Script BLE RSSI <code>tools/proximity_lock.py</code> trên Windows.</p>
+            </div>
+            <span class="pill pill-muted" id="prox-status-pill">Đang tắt</span>
+          </div>
+
+          <div class="pomo-config">
+            <label class="toggle-chip">
+              <input type="checkbox" id="opt-prox-enable" />
+              <span>Bật khóa tự động khi mất tín hiệu điện thoại</span>
+            </label>
+            <label>Chờ (giây): <input type="number" id="prox-timeout-sec" class="num-input" value="30" min="10" max="300" /></label>
+            <button class="btn btn-ghost" id="btn-prox-lock-now">🔒 Khóa PC ngay (Test)</button>
+          </div>
+
+          <pre class="code-snippet"># Quet BLE RSSI tren Windows (cai `pip install bleak` de do khoang cach dBm chuan):
+python tools/proximity_lock.py --scan
+python tools/proximity_lock.py --name "Redmi Watch" --rssi -82 --miss 3 --dry-run</pre>
+        </div>
+      </section>
+    </main>
+
+    <!-- Diagnostics -->
+    <details class="accordion diag-box">
+      <summary>Nhật ký chẩn đoán MediaSession & Nút bấm (<span id="diag-count">0</span>)</summary>
+      <div class="diag-actions">
+        <button class="btn btn-ghost btn-sm" id="btn-force-sync">Ép đồng bộ Metadata</button>
+        <button class="btn btn-ghost btn-sm" id="btn-clear-diag">Xóa log</button>
+      </div>
+      <div class="log-box log-sm" id="diag-log"></div>
+    </details>
+  </div>
+
+  <audio id="keepalive-audio" loop playsinline preload="auto"></audio>
+  <script src="/app.js"></script>
+</body>
+</html>

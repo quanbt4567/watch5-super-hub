@@ -1,0 +1,9 @@
+{
+  "name": "Watch5 MediaSession Hub",
+  "short_name": "Watch5 Hub",
+  "description": "Zero-APK 2-way MediaSession controller for Redmi Watch 5 Active via Gadgetbridge",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#090c10",
+  "theme_color": "#090c10"
+}

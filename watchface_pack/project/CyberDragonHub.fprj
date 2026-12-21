@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<FaceProject DeviceType="3651">
+    <Screen Title="CyberDragonHub" Bitmap="preview.png">
+        <Widget Shape="30" Name="Background" X="0" Y="0" Width="320" Height="385" Alpha="255" Visible_Src="0" Bitmap="bg_320x385.png" />
+
+        <!-- Top Status: Battery % (841) & Heart Rate (822) -->
+        <Widget Shape="32" Name="BatteryNum" X="72" Y="22" Width="42" Height="18" Alpha="255" Digits="3" Alignment="0" Spacing="0" Blanking="1" Visible_Src="0" Value_Src="841" BitmapList="sdigit_0.png|sdigit_1.png|sdigit_2.png|sdigit_3.png|sdigit_4.png|sdigit_5.png|sdigit_6.png|sdigit_7.png|sdigit_8.png|sdigit_9.png|sdigit_dash.png" />
+        <Widget Shape="32" Name="HeartRateNum" X="250" Y="22" Width="42" Height="18" Alpha="255" Digits="3" Alignment="0" Spacing="0" Blanking="1" Visible_Src="0" Value_Src="822" BitmapList="sdigit_0.png|sdigit_1.png|sdigit_2.png|sdigit_3.png|sdigit_4.png|sdigit_5.png|sdigit_6.png|sdigit_7.png|sdigit_8.png|sdigit_9.png|sdigit_dash.png" />
+
+        <!-- Big 24h Clock HH:MM -->
+        <Widget Shape="31" Name="HourHigh" X="42" Y="50" Width="40" Height="56" Alpha="255" Visible_Src="0" Index_Src="1000911" DefaultIndex="0" BitmapList="(0):digit_0.png|(1):digit_1.png|(2):digit_2.png" />
+        <Widget Shape="31" Name="HourLow" X="88" Y="50" Width="40" Height="56" Alpha="255" Visible_Src="0" Index_Src="911" DefaultIndex="0" BitmapList="(0):digit_0.png|(1):digit_1.png|(2):digit_2.png|(3):digit_3.png|(4):digit_4.png|(5):digit_5.png|(6):digit_6.png|(7):digit_7.png|(8):digit_8.png|(9):digit_9.png" />
+        <Widget Shape="30" Name="ClockColon" X="136" Y="50" Width="24" Height="56" Alpha="255" Visible_Src="0" Bitmap="colon.png" />
+        <Widget Shape="31" Name="MinHigh" X="168" Y="50" Width="40" Height="56" Alpha="255" Visible_Src="0" Index_Src="1211" DefaultIndex="0" BitmapList="(0):digit_0.png|(1):digit_1.png|(2):digit_2.png|(3):digit_3.png|(4):digit_4.png|(5):digit_5.png" />
+        <Widget Shape="31" Name="MinLow" X="214" Y="50" Width="40" Height="56" Alpha="255" Visible_Src="0" Index_Src="1111" DefaultIndex="0" BitmapList="(0):digit_0.png|(1):digit_1.png|(2):digit_2.png|(3):digit_3.png|(4):digit_4.png|(5):digit_5.png|(6):digit_6.png|(7):digit_7.png|(8):digit_8.png|(9):digit_9.png" />
+
+        <!-- 5-Stage Cyber Dragon Evolution by Step Goal % (1021) -->
+        <Widget Shape="31" Name="CyberDragonPet" X="96" Y="136" Width="128" Height="128" Alpha="255" Visible_Src="0" Index_Src="1021" DefaultIndex="0" BitmapList="(0):pet_stage_0_egg.png|(25):pet_stage_1_baby.png|(50):pet_stage_2_drake.png|(75):pet_stage_3_wyvern.png|(100):pet_stage_4_apex.png" />
+
+        <!-- Live Step Count (821) -->
+        <Widget Shape="32" Name="StepsNum" X="140" Y="280" Width="70" Height="18" Alpha="255" Digits="5" Alignment="0" Spacing="0" Blanking="1" Visible_Src="0" Value_Src="821" BitmapList="sdigit_0.png|sdigit_1.png|sdigit_2.png|sdigit_3.png|sdigit_4.png|sdigit_5.png|sdigit_6.png|sdigit_7.png|sdigit_8.png|sdigit_9.png|sdigit_dash.png" />
+
+        <!-- Animated Cyber Pulse Bar under Dragon -->
+        <Widget Shape="31" Name="anim_[0@350]_RGBA" X="86" Y="265" Width="148" Height="6" Alpha="255" Visible_Src="0" Index_Src="0" DefaultIndex="0" BitmapList="(0):pulse_0.png|(1):pulse_1.png|(2):pulse_2.png|(3):pulse_3.png" />
+
+        <!-- 6 Interactive Tap-Zone Shortcuts (_RGBA per EasyFace Wiki) -->
+        <Widget Shape="30" Name="btn_[alarm]_RGBA" X="22" Y="18" Width="96" Height="30" Alpha="255" Visible_Src="0" Bitmap="tap_alarm.png" />
+        <Widget Shape="30" Name="btn_[spo2]_RGBA" X="202" Y="18" Width="96" Height="30" Alpha="255" Visible_Src="0" Bitmap="tap_spo2.png" />
+        <Widget Shape="30" Name="btn_[weather]_RGBA" X="42" Y="50" Width="220" Height="60" Alpha="255" Visible_Src="0" Bitmap="tap_weather.png" />
+        <Widget Shape="30" Name="btn_[music]_RGBA" X="18" Y="314" Width="88" Height="54" Alpha="255" Visible_Src="0" Bitmap="btn_hub.png" />
+        <Widget Shape="30" Name="btn_[steps]_RGBA" X="116" Y="314" Width="88" Height="54" Alpha="255" Visible_Src="0" Bitmap="btn_step.png" />
+        <Widget Shape="30" Name="btn_[hrm]_RGBA" X="214" Y="314" Width="88" Height="54" Alpha="255" Visible_Src="0" Bitmap="btn_hr.png" />
+    </Screen>
+</FaceProject>

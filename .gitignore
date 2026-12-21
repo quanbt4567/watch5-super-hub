@@ -1,0 +1,25 @@
+# Local build toolchains & large third-party binaries
+.toolchain/
+tools/easyface_gen2/
+
+# Private runtime data (ntfy topic, uploaded Gadgetbridge SQLite DB)
+data/
+
+# Android local build artifacts
+android-app/local.properties
+android-app/.gradle/
+android-app/build/
+android-app/app/build/
+android-app/.idea/
+
+# Generated binaries (published via GitHub Releases instead of git bloat)
+watchface_pack/*.apk
+watchface_pack/*.bin
+watchface_pack/project/output/
+watchface_pack/project_promax_v2/output/
+
+# Python & OS caches
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db

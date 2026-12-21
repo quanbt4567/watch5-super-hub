@@ -1,0 +1,1098 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Watch5 Super Hub — Hệ sinh thái mở rộng cho Redmi Watch 5 Active</title>
+  <meta name="description" content="Biến Redmi Watch 5 Active thành màn hình tương tác 2 chiều 3 nút, đồng hồ tốc độ GPS xe máy, điều khiển PC/AI Agent và mặt đồng hồ thú ảo tiến hóa." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --paper: #f6f7f9;
+      --surface: #ffffff;
+      --ink: #11161d;
+      --ink-soft: #4c5767;
+      --line: #dce2ea;
+      --cobalt: #0b63f6;
+      --cobalt-soft: #eaf1ff;
+      --signal: #109856;
+      --signal-soft: #e7f7ef;
+      --watch-case: #1c222b;
+      --watch-glass: #06090f;
+      --max-w: 1120px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      background: var(--paper);
+      color: var(--ink);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    h1, h2, h3, h4 {
+      font-family: 'Space Grotesk', system-ui, sans-serif;
+      letter-spacing: -0.025em;
+      line-height: 1.15;
+    }
+
+    a { color: inherit; }
+
+    .container {
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Navigation */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(246, 247, 249, 0.88);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--line);
+    }
+
+    .nav-bar {
+      height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+    }
+
+    .logo {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-family: 'Space Grotesk', sans-serif;
+      font-weight: 700;
+      font-size: 1.05rem;
+      text-decoration: none;
+    }
+
+    .logo-mark {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: var(--ink);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-size: 0.78rem;
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      font-size: 0.9rem;
+      font-weight: 500;
+      color: var(--ink-soft);
+    }
+
+    .nav-links a {
+      text-decoration: none;
+      transition: color 0.15s ease;
+    }
+
+    .nav-links a:hover { color: var(--ink); }
+
+    @media (max-width: 720px) {
+      .nav-links { display: none; }
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 12px 20px;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 0.94rem;
+      text-decoration: none;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .btn:active { transform: translateY(1px); }
+
+    .btn-primary {
+      background: var(--cobalt);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover { background: #0851ce; }
+
+    .btn-outline {
+      background: var(--surface);
+      color: var(--ink);
+      border-color: var(--line);
+    }
+
+    .btn-outline:hover { border-color: #9aa7b8; }
+
+    /* Hero */
+    .hero {
+      padding: 64px 0 72px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.15fr) minmax(300px, 0.85fr);
+      gap: 48px;
+      align-items: center;
+    }
+
+    @media (max-width: 860px) {
+      .hero { padding: 40px 0 56px; }
+      .hero-grid { grid-template-columns: 1fr; gap: 40px; }
+    }
+
+    .hero h1 {
+      font-size: clamp(2.2rem, 4.4vw, 3.35rem);
+      font-weight: 700;
+      color: var(--ink);
+      max-width: 16ch;
+    }
+
+    .hero-lead {
+      margin-top: 20px;
+      font-size: 1.08rem;
+      color: var(--ink-soft);
+      max-width: 56ch;
+    }
+
+    .hero-actions {
+      margin-top: 28px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .spec-strip {
+      margin-top: 34px;
+      padding-top: 22px;
+      border-top: 1px solid var(--line);
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .spec-item strong {
+      display: block;
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 1.15rem;
+      color: var(--ink);
+    }
+
+    .spec-item span {
+      font-size: 0.82rem;
+      color: var(--ink-soft);
+    }
+
+    /* Interactive Watch Centerpiece */
+    .watch-stage {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .stage-switch {
+      display: inline-flex;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 4px;
+      gap: 4px;
+    }
+
+    .stage-btn {
+      border: none;
+      background: transparent;
+      padding: 7px 14px;
+      border-radius: 7px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--ink-soft);
+      cursor: pointer;
+    }
+
+    .stage-btn.active {
+      background: var(--ink);
+      color: #ffffff;
+    }
+
+    .watch-unit {
+      position: relative;
+      width: 268px;
+      height: 322px;
+      border-radius: 46px;
+      background: linear-gradient(155deg, #2b3442, #121720);
+      padding: 13px;
+      box-shadow:
+        0 28px 60px -18px rgba(17, 22, 29, 0.38),
+        0 4px 14px rgba(17, 22, 29, 0.14),
+        inset 0 1px 1px rgba(255, 255, 255, 0.22);
+    }
+
+    .watch-crown {
+      position: absolute;
+      right: -8px;
+      top: 102px;
+      width: 8px;
+      height: 54px;
+      border-radius: 0 5px 5px 0;
+      background: linear-gradient(180deg, #4b5563, #1f2937);
+    }
+
+    .watch-lcd {
+      width: 100%;
+      height: 100%;
+      border-radius: 34px;
+      background: var(--watch-glass);
+      border: 1px solid #202836;
+      padding: 15px 14px 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      color: #eef3f9;
+      font-family: 'JetBrains Mono', monospace;
+      overflow: hidden;
+    }
+
+    .lcd-top {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.72rem;
+      color: #8fa0b5;
+    }
+
+    .lcd-bt { color: #38bdf8; }
+
+    .lcd-badge {
+      align-self: center;
+      font-size: 0.66rem;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(16, 152, 86, 0.2);
+      color: #6ee7b7;
+    }
+
+    .lcd-badge.menu {
+      background: rgba(245, 158, 11, 0.22);
+      color: #fde68a;
+    }
+
+    .lcd-body {
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 4px 2px;
+    }
+
+    .lcd-line1 {
+      font-size: 0.94rem;
+      font-weight: 700;
+      color: #ffffff;
+      line-height: 1.3;
+    }
+
+    .lcd-line2 {
+      font-size: 0.75rem;
+      color: #93c5fd;
+      line-height: 1.3;
+    }
+
+    .lcd-btns {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 8px;
+    }
+
+    .lcd-btn {
+      height: 46px;
+      border-radius: 14px;
+      border: 1px solid #263142;
+      background: #121a26;
+      color: #f8fafc;
+      font-size: 1.05rem;
+      cursor: pointer;
+      transition: transform 0.08s ease, background 0.12s ease;
+    }
+
+    .lcd-btn:hover { background: #1c2738; }
+    .lcd-btn:active { transform: scale(0.94); }
+    .lcd-btn.primary { background: #16a34a; color: #03150a; border-color: transparent; font-weight: 700; }
+
+    /* Watchface preview mode inside simulator */
+    .wf-sim-view {
+      display: none;
+      flex-direction: column;
+      justify-content: space-between;
+      height: 100%;
+    }
+
+    .wf-sim-top {
+      border: 1.5px solid #22c55e;
+      border-radius: 10px;
+      padding: 6px 8px;
+      background: #0b111b;
+    }
+
+    .wf-sim-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.62rem;
+      color: #86efac;
+    }
+
+    .wf-sim-clock {
+      text-align: center;
+      font-size: 2rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: #fff;
+      line-height: 1.15;
+    }
+
+    .wf-sim-date {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.64rem;
+      color: #93c5fd;
+    }
+
+    .wf-sim-arena {
+      border: 1.5px solid #38bdf8;
+      border-radius: 10px;
+      padding: 8px;
+      text-align: center;
+      background: #090e16;
+    }
+
+    .wf-sim-stage {
+      font-size: 0.68rem;
+      color: #86efac;
+      margin-bottom: 4px;
+    }
+
+    .wf-sim-emoji {
+      font-size: 2.3rem;
+      line-height: 1.1;
+    }
+
+    .wf-sim-steps {
+      font-size: 0.7rem;
+      color: #fde047;
+      margin-top: 4px;
+    }
+
+    .wf-sim-bar {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 6px;
+      font-size: 0.68rem;
+      text-align: center;
+      font-weight: 700;
+    }
+
+    .wf-sim-bar span {
+      padding: 6px 0;
+      border-radius: 7px;
+      background: #0e1724;
+      border: 1.5px solid #38bdf8;
+      color: #7dd3fc;
+    }
+    .wf-sim-bar span:nth-child(2) { border-color: #f59e0b; color: #fde047; }
+    .wf-sim-bar span:nth-child(3) { border-color: #ef4444; color: #fca5a5; }
+
+    .stage-helper {
+      font-size: 0.82rem;
+      color: var(--ink-soft);
+      text-align: center;
+      max-width: 280px;
+    }
+
+    .step-slider-wrap {
+      display: none;
+      width: 256px;
+      font-size: 0.8rem;
+      color: var(--ink-soft);
+      text-align: center;
+    }
+
+    .step-slider-wrap input { width: 100%; accent-color: var(--cobalt); margin-top: 4px; }
+
+    /* Sections */
+    section.block {
+      padding: 68px 0;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .section-head {
+      max-width: 640px;
+      margin-bottom: 36px;
+    }
+
+    .section-head h2 {
+      font-size: clamp(1.65rem, 3vw, 2.25rem);
+      color: var(--ink);
+    }
+
+    .section-head p {
+      margin-top: 10px;
+      color: var(--ink-soft);
+      font-size: 1rem;
+    }
+
+    /* Architecture 3-pillar layout */
+    .pillars {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 20px;
+    }
+
+    @media (max-width: 820px) { .pillars { grid-template-columns: 1fr; } }
+
+    .pillar {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 24px;
+    }
+
+    .pillar h3 {
+      font-size: 1.08rem;
+      margin-bottom: 8px;
+    }
+
+    .pillar p {
+      font-size: 0.92rem;
+      color: var(--ink-soft);
+    }
+
+    /* Feature Table / List */
+    .feature-columns {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 28px;
+    }
+
+    @media (max-width: 820px) { .feature-columns { grid-template-columns: 1fr; } }
+
+    .feature-group {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 26px;
+    }
+
+    .feature-group h3 {
+      font-size: 1.2rem;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--line);
+      margin-bottom: 14px;
+    }
+
+    .feature-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .feature-list li strong {
+      display: block;
+      font-size: 0.96rem;
+      color: var(--ink);
+    }
+
+    .feature-list li span {
+      display: block;
+      font-size: 0.88rem;
+      color: var(--ink-soft);
+      margin-top: 2px;
+    }
+
+    /* Watchface Showcase */
+    .wf-banner {
+      background: #090c10;
+      border-radius: 16px;
+      padding: 18px;
+      border: 1px solid #202836;
+      overflow-x: auto;
+    }
+
+    .wf-banner img {
+      width: 100%;
+      height: auto;
+      display: block;
+      border-radius: 8px;
+      image-rendering: pixelated;
+    }
+
+    .wf-caption {
+      margin-top: 14px;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 0.88rem;
+      color: var(--ink-soft);
+    }
+
+    /* Steps */
+    .steps-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 20px;
+    }
+
+    @media (max-width: 760px) { .steps-grid { grid-template-columns: 1fr; } }
+
+    .step-card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 22px;
+    }
+
+    .step-num {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      background: var(--cobalt-soft);
+      color: var(--cobalt);
+      font-family: 'Space Grotesk', sans-serif;
+      font-weight: 700;
+      display: grid;
+      place-items: center;
+      margin-bottom: 12px;
+      font-size: 0.9rem;
+    }
+
+    .step-card h3 { font-size: 1.02rem; margin-bottom: 6px; }
+    .step-card p { font-size: 0.89rem; color: var(--ink-soft); }
+
+    .code-block {
+      margin-top: 24px;
+      background: #0f141c;
+      color: #dbeafe;
+      border-radius: 12px;
+      padding: 18px 20px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.82rem;
+      overflow-x: auto;
+      line-height: 1.65;
+    }
+
+    /* References */
+    .ref-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    @media (max-width: 720px) { .ref-grid { grid-template-columns: 1fr; } }
+
+    .ref-item {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 16px 18px;
+      text-decoration: none;
+      display: block;
+      transition: border-color 0.15s ease;
+    }
+
+    .ref-item:hover { border-color: var(--cobalt); }
+    .ref-item strong { display: block; font-size: 0.96rem; color: var(--ink); }
+    .ref-item span { display: block; font-size: 0.85rem; color: var(--ink-soft); margin-top: 4px; }
+
+    footer {
+      padding: 36px 0 48px;
+      font-size: 0.86rem;
+      color: var(--ink-soft);
+    }
+
+    .footer-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container nav-bar">
+      <a href="#" class="logo">
+        <span class="logo-mark">W5</span>
+        <span>Watch5 Super Hub</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#architecture">Kiến trúc</a>
+        <a href="#features">Tính năng</a>
+        <a href="#watchface">Mặt đồng hồ</a>
+        <a href="#install">Cài đặt</a>
+        <a href="#references">Tham khảo</a>
+      </nav>
+      <a href="https://github.com/quanbt4567/watch5-super-hub/releases" class="btn btn-primary" style="padding: 8px 14px; font-size: 0.85rem;">Tải bản Pro Max</a>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <h1>Khai thác tối đa Redmi Watch 5 Active mà không cần bẻ khóa firmware.</h1>
+          <p class="hero-lead">
+            Bộ công cụ mã nguồn mở gồm <strong>App Android chạy ngầm (4G/Offline)</strong>, <strong>Windows Companion Server cho AI Agent</strong> và <strong>Mặt đồng hồ Gen2 tùy biến</strong> — biến 3 nút điều khiển nhạc trên cổ tay thành trung tâm chơi RPG, học Flashcard, xem tốc độ GPS xe máy và duyệt lệnh PC.
+          </p>
+          <div class="hero-actions">
+            <a href="https://github.com/quanbt4567/watch5-super-hub/releases/latest" class="btn btn-primary">Tải APK &amp; Mặt đồng hồ .bin</a>
+            <a href="https://github.com/quanbt4567/watch5-super-hub" class="btn btn-outline">Xem mã nguồn GitHub</a>
+          </div>
+
+          <div class="spec-strip">
+            <div class="spec-item">
+              <strong>8 ứng dụng cổ tay</strong>
+              <span>Đổi app ngay bằng 3 nút nhạc</span>
+            </div>
+            <div class="spec-item">
+              <strong>0 quyền Trợ năng</strong>
+              <span>An toàn với ứng dụng ngân hàng</span>
+            </div>
+            <div class="spec-item">
+              <strong>21.4 KB (.bin)</strong>
+              <span>Chuẩn Gen2 DeviceType 3651</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Interactive Hardware Simulator -->
+        <div class="watch-stage">
+          <div class="stage-switch" role="tablist">
+            <button class="stage-btn active" id="tab-sim-hub">Thử Watch5 Hub</button>
+            <button class="stage-btn" id="tab-sim-wf">Thử Mặt Rồng v2</button>
+          </div>
+
+          <div class="watch-unit" aria-label="Mô phỏng tương tác Redmi Watch 5 Active">
+            <div class="watch-crown"></div>
+            <div class="watch-lcd">
+              <!-- Hub 2-way interactive screen -->
+              <div id="sim-hub-view" style="display:flex; flex-direction:column; justify-content:space-between; height:100%;">
+                <div class="lcd-top">
+                  <span class="lcd-bt">BT ● LIVE</span>
+                  <span id="sim-clock">16:55</span>
+                </div>
+                <div class="lcd-badge" id="sim-badge">RPG 3 NUT</div>
+                <div class="lcd-body">
+                  <div class="lcd-line1" id="sim-l1">T1 Slime Da:32 | HP:100</div>
+                  <div class="lcd-line2" id="sim-l2">&lt;&lt;Danh  ||Thu  &gt;&gt;Hoi(3)</div>
+                </div>
+                <div class="lcd-btns">
+                  <button class="lcd-btn" id="sim-prev" title="Nút Trước (<<)">⏮</button>
+                  <button class="lcd-btn primary" id="sim-center" title="Nút Giữa (||)">⏯</button>
+                  <button class="lcd-btn" id="sim-next" title="Nút Tiếp (>>)">⏭</button>
+                </div>
+              </div>
+
+              <!-- Watchface v2 live evolution preview -->
+              <div id="sim-wf-view" class="wf-sim-view">
+                <div class="wf-sim-top">
+                  <div class="wf-sim-meta">
+                    <span>BAT 85</span>
+                    <span style="color:#38bdf8;">[BT]</span>
+                    <span style="color:#fca5a5;">BPM 72</span>
+                  </div>
+                  <div class="wf-sim-clock" id="wf-clock">16:55</div>
+                  <div class="wf-sim-date">
+                    <span style="color:#86efac;">T2</span>
+                    <span style="color:#fff;">21 / 12</span>
+                    <span>29 C</span>
+                  </div>
+                </div>
+                <div class="wf-sim-arena">
+                  <div class="wf-sim-stage" id="wf-stage-name">LV.0 TRUNG DIEN</div>
+                  <div class="wf-sim-emoji" id="wf-stage-icon">🥚</div>
+                  <div class="wf-sim-steps" id="wf-steps-label">STEP 950</div>
+                </div>
+                <div class="wf-sim-bar">
+                  <span>WTH</span>
+                  <span>STEP</span>
+                  <span>HR</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <p class="stage-helper" id="sim-helper">
+            Bấm trực tiếp ⏮ ⏯ ⏭ trên đồng hồ để chơi thử. Bấm nhanh <strong>⏮ rồi ⏭</strong> để mở Mini-OS chuyển app!
+          </p>
+
+          <div class="step-slider-wrap" id="wf-slider-wrap">
+            <label for="wf-step-slider">Kéo giả lập số bước chân trong ngày:</label>
+            <input type="range" id="wf-step-slider" min="0" max="11500" step="250" value="950" />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Architecture -->
+    <section class="block" id="architecture">
+      <div class="container">
+        <div class="section-head">
+          <h2>Biến giới hạn phần cứng đóng thành lợi thế tương tác</h2>
+          <p>
+            Redmi Watch 5 Active (chip SiFli SF32LB551, RT-Thread RTOS) không cài được mini-app <code>.rpk</code> và không có GPS tích hợp. Watch5 Super Hub tận dụng sạch 3 kênh tiêu chuẩn để chạy mượt mà vẫn giữ nguyên HyperOS gốc.
+          </p>
+        </div>
+        <div class="pillars">
+          <div class="pillar">
+            <h3>Kênh 2 chiều MediaSession</h3>
+            <p>
+              App Android gốc chạy Foreground Service <code>mediaPlayback</code>, đẩy 2 dòng chữ liên tục không rung ồn và bắt trực tiếp phím cứng/cảm ứng <code>⏮ ⏯ ⏭</code> kể cả khi khóa màn hình điện thoại.
+            </p>
+          </div>
+          <div class="pillar">
+            <h3>Cầu nối PC &amp; AI Agent</h3>
+            <p>
+              Windows Companion Server (Node.js thuần 0 dependency) cung cấp API HTTP/SSE cho AI Agent (Muse, script) để bắn thông báo rung qua <code>ntfy</code>, gửi báo cáo nhiều trang và hỏi duyệt 3 nút ngay trên cổ tay.
+            </p>
+          </div>
+          <div class="pillar">
+            <h3>Mặt đồng hồ Gen2 bản địa</h3>
+            <p>
+              Bộ sinh ảnh PNG thuần Python kết hợp <code>EasyFace Gen2 Compiler</code> đóng gói chuẩn <code>DeviceType 3651</code> (320×385), chạy độc lập 24/7 không tốn pin Bluetooth.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Features -->
+    <section class="block" id="features">
+      <div class="container">
+        <div class="section-head">
+          <h2>Trọn bộ tính năng trong bản Pro Max</h2>
+          <p>Mọi tính năng offline và 4G đều chạy trực tiếp trên điện thoại Android; khi về nhà hoặc bật Tailscale, đồng hồ tự nối về Windows PC.</p>
+        </div>
+
+        <div class="feature-columns">
+          <div class="feature-group">
+            <h3>App Android gốc (Watch5SuperHub_ProMax.apk)</h3>
+            <ul class="feature-list">
+              <li>
+                <strong>Mini-OS 3 nút ngay trên cổ tay</strong>
+                <span>Bấm nhanh ⏮ rồi ⏭ để bật menu chuyển đổi qua lại giữa 8 app mà không cần rút điện thoại.</span>
+              </li>
+              <li>
+                <strong>Đồng hồ tốc độ GPS xe máy</strong>
+                <span>Đọc GPS thật từ điện thoại đẩy tốc độ (km/h), quãng đường chuyến đi (km) và tốc độ tối đa lên đồng hồ mỗi giây.</span>
+              </li>
+              <li>
+                <strong>Hầm Ngục 3 Nút (Text RPG) &amp; Flashcard</strong>
+                <span>Game RPG đánh quái, lên tầng, đánh Boss lưu tự động; bộ thẻ IELTS, Triết học và thẻ tự nhập hỗ trợ chế độ 2 nút.</span>
+              </li>
+              <li>
+                <strong>Tin nhanh &amp; Gemini AI chạy thẳng 4G</strong>
+                <span>Xem giá Crypto Binance, thời tiết VN, Hacker News Top 5 hoặc hỏi Gemini AI tự cắt trang đọc trên cổ tay không cần PC.</span>
+              </li>
+              <li>
+                <strong>Tỷ số thể thao, Gym Rest, Pomodoro &amp; Quick Tile</strong>
+                <span>Đếm điểm 2 đội, tự đếm ngược giờ nghỉ giữa hiệp tập và bật/tắt nhanh ngay từ bảng điều khiển nhanh Android.</span>
+              </li>
+            </ul>
+          </div>
+
+          <div class="feature-group">
+            <h3>Windows Companion Server &amp; Automation</h3>
+            <ul class="feature-list">
+              <li>
+                <strong>Wrist Stream Deck — 12 Macro Windows</strong>
+                <span>Khóa màn hình PC, tắt màn hình chạy nền tải game/render, về Desktop (Win+D), tắt/bật loa &amp; mic, chụp màn hình lưu PNG, hẹn tắt máy 30 phút.</span>
+              </li>
+              <li>
+                <strong>Duyệt lệnh AI Agent 2 chiều (/api/ask-watch)</strong>
+                <span>AI Agent trên PC (như Muse) gửi câu hỏi lên đồng hồ và chờ bạn bấm ⏮ Hủy hoặc ⏭ DUYỆT rồi mới thực thi tiếp.</span>
+              </li>
+              <li>
+                <strong>Thông báo rung thật &amp; Web Watcher</strong>
+                <span>Kết nối ntfy.sh rung đồng hồ tức thì; tự canh thay đổi trên các trang web hoặc từ khóa định kỳ.</span>
+              </li>
+              <li>
+                <strong>Dashboard Sức khỏe từ Gadgetbridge.db</strong>
+                <span>Đọc trực tiếp SQLite bằng Python vẽ biểu đồ bước chân, heatmap 30 ngày và tính tương quan Giấc ngủ với Nhịp tim nghỉ.</span>
+              </li>
+              <li>
+                <strong>Tự khóa Windows khi rời bàn (Proximity Lock)</strong>
+                <span>Hỗ trợ cả chế độ Watchdog nhịp tim điện thoại lẫn script quét tín hiệu BLE RSSI trên Windows.</span>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Watchface -->
+    <section class="block" id="watchface">
+      <div class="container">
+        <div class="section-head">
+          <h2>Mặt đồng hồ CyberDragonProMax v2</h2>
+          <p>Tự động tiến hóa 5 cấp độ theo phần trăm mục tiêu bước chân mỗi ngày, bổ sung thứ/ngày tiếng Việt, đèn báo Bluetooth, nhiệt độ °C, thanh năng lượng nhấp nháy và 6 vùng chạm.</p>
+        </div>
+
+        <div class="wf-banner">
+          <img src="assets/preview_all_stages.png" alt="Xem trước 5 cấp độ tiến hóa của mặt đồng hồ CyberDragonProMax v2 trên Redmi Watch 5 Active" />
+        </div>
+
+        <div class="wf-caption">
+          <span>Chuẩn phần cứng: Redmi Watch 5 Active (DeviceType 3651 · 320×385 · 21.4 KB)</span>
+          <span>6 vùng chạm _RGBA: WTH (Thời tiết), STEP (Bước chân), HR (Nhịp tim), BAT (Báo thức), BPM (SpO2), Rồng (Music)</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Install -->
+    <section class="block" id="install">
+      <div class="container">
+        <div class="section-head">
+          <h2>Cài đặt trong 3 bước</h2>
+          <p>Tương thích cả Mi Fitness chính chủ lẫn Gadgetbridge trên Android 8 đến Android 15 (HyperOS 2).</p>
+        </div>
+
+        <div class="steps-grid">
+          <div class="step-card">
+            <div class="step-num">1</div>
+            <h3>Cài App Android Pro Max</h3>
+            <p>Tải <code>Watch5SuperHub_ProMax.apk</code> từ mục Releases, cài đặt, đặt Tiết kiệm pin ở mức <em>Không hạn chế</em> rồi bấm <strong>Bật Watch5 Service</strong>.</p>
+          </div>
+          <div class="step-card">
+            <div class="step-num">2</div>
+            <h3>Nạp mặt đồng hồ .bin (tùy chọn)</h3>
+            <p>Tải <code>CyberDragonProMax_v2.bin</code> về điện thoại, mở bằng <strong>Gadgetbridge (FW/App Installer)</strong> và giữ đồng hồ gần máy đến khi đạt 100%.</p>
+          </div>
+          <div class="step-card">
+            <div class="step-num">3</div>
+            <h3>Nối Windows PC &amp; AI Agent</h3>
+            <p>Chạy <code>node server.js</code> trên Windows, nhập IP LAN (hoặc IP Tailscale khi dùng 4G) vào App để điều khiển PC và nhận duyệt lệnh từ AI Agent.</p>
+          </div>
+        </div>
+
+        <pre class="code-block"># Chạy Windows Companion Server (Node.js thuần, không cần npm install)
+node server.js
+
+# Gửi thông báo &amp; hỏi duyệt 2 chiều từ bất kỳ AI Agent / Script nào trên PC
+python tools/watch_cli.py notify "Muse" "Da xuat xong bao cao!" --priority high
+python tools/watch_cli.py ask "Duyet gui email?" --left Huy --center Xem --right DUYET</pre>
+      </div>
+    </section>
+
+    <!-- References -->
+    <section class="block" id="references">
+      <div class="container">
+        <div class="section-head">
+          <h2>Ghi chú &amp; Nguồn tham khảo</h2>
+          <p>Trân trọng ghi nhận các dự án mã nguồn mở và nghiên cứu phần cứng đã giúp dự án này thành hiện thực.</p>
+        </div>
+
+        <div class="ref-grid">
+          <a class="ref-item" href="https://codeberg.org/Freeyourgadget/Gadgetbridge" target="_blank" rel="noopener">
+            <strong>Gadgetbridge (Freeyourgadget)</strong>
+            <span>Giao thức Xiaomi protobuf, cầu nối Bluetooth mã nguồn mở, xuất SQLite và nạp tệp .bin cho Redmi Watch 5 Active.</span>
+          </a>
+          <a class="ref-item" href="https://github.com/m0tral/EasyFace" target="_blank" rel="noopener">
+            <strong>m0tral / EasyFace Gen2 Compiler</strong>
+            <span>Trình biên dịch mặt đồng hồ Gen2 (DeviceType 3651) cùng tài liệu Wiki về Tap Zones (_RGBA) và Animation.</span>
+          </a>
+          <a class="ref-item" href="https://github.com/hoangpixel/WristNav-OS" target="_blank" rel="noopener">
+            <strong>hoangpixel / WristNav &amp; WristNav-OS</strong>
+            <span>Nghiên cứu chỉ đường xe máy và dịch ngược tĩnh firmware M2351W1 HyperOS V2.2.111 (bằng chứng W0.19a về 40 nguồn dữ liệu Gen2 &amp; giới hạn RPK).</span>
+          </a>
+          <a class="ref-item" href="https://github.com/Byterialab/xiaomi-smart-watch-research" target="_blank" rel="noopener">
+            <strong>Byterialab / xiaomi-smart-watch-research</strong>
+            <span>Phân tích phần cứng chip SiFli SF32LB551 và cấu trúc tệp nhị phân của dòng Redmi Watch 5 Active.</span>
+          </a>
+          <a class="ref-item" href="https://github.com/Pzqqt/MiBand8_WatchFace_SMB1" target="_blank" rel="noopener">
+            <strong>Pzqqt / MiBand8_WatchFace_SMB1</strong>
+            <span>Tham khảo cấu trúc dự án XML .fprj và cách ánh xạ tiến độ bước chân (Index_Src 1021).</span>
+          </a>
+          <a class="ref-item" href="https://github.com/binwiederhier/ntfy" target="_blank" rel="noopener">
+            <strong>ntfy.sh (binwiederhier/ntfy)</strong>
+            <span>Dịch vụ đẩy thông báo mã nguồn mở qua HTTP giúp PC và AI Agent làm rung đồng hồ theo thời gian thực.</span>
+          </a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-row">
+      <span>Watch5 Super Hub · Phát hành theo giấy phép MIT License · Xây dựng cho cộng đồng Redmi Watch 5 Active.</span>
+      <a href="https://github.com/quanbt4567/watch5-super-hub" target="_blank" rel="noopener" style="font-weight: 600;">github.com/quanbt4567/watch5-super-hub</a>
+    </div>
+  </footer>
+
+  <script>
+    // Interactive Redmi Watch 5 Active Hero Simulator
+    const APPS = ['RPG 3 NUT', 'FLASHCARD', 'GPS SPEED', 'MACRO PC', 'AI / FEED'];
+    let simMode = 0;
+    let menuOpen = false;
+    let menuIdx = 0;
+    let lastBtn = null;
+    let lastBtnTime = 0;
+
+    let rpgHp = 100, rpgEnemy = 32, rpgFloor = 1, rpgPot = 3;
+    const cards = [
+      ['Ubiquitous', 'Co mat khap noi'],
+      ['Ephemeral', 'Ngan ngui, phu du'],
+      ['Idempotent', 'Goi nhieu lan ket qua nhu 1']
+    ];
+    let cardIdx = 0, cardFlip = false;
+    const macros = ['Khoa man hinh PC', 'Tat man hinh (nen)', 'Chup man hinh PNG', 'Tat/Bat Mic'];
+    let macroIdx = 0, macroMsg = '';
+    let gpsSpeed = 42, gpsTrip = 3.4;
+
+    const elBadge = document.getElementById('sim-badge');
+    const elL1 = document.getElementById('sim-l1');
+    const elL2 = document.getElementById('sim-l2');
+
+    function renderSim() {
+      elBadge.classList.toggle('menu', menuOpen);
+      if (menuOpen) {
+        elBadge.textContent = 'MINI-OS MENU';
+        elL1.textContent = `MENU [${menuIdx + 1}/${APPS.length}] ${APPS[menuIdx]}`;
+        elL2.textContent = '<<Truoc ||MoApp >>Sau';
+        return;
+      }
+      elBadge.textContent = APPS[simMode];
+      if (simMode === 0) {
+        elL1.textContent = `T${rpgFloor} Slime:${rpgEnemy} | HP:${rpgHp}`;
+        elL2.textContent = `<<Danh ||Thu >>Hoi(${rpgPot})`;
+      } else if (simMode === 1) {
+        const [f, b] = cards[cardIdx];
+        elL1.textContent = cardFlip ? `=> ${b}` : `[${cardIdx + 1}/3] ${f}`;
+        elL2.textContent = cardFlip ? `${f} | >>Thuoc` : '<<Chua ||Lat >>Thuoc';
+      } else if (simMode === 2) {
+        elL1.textContent = `${gpsSpeed} km/h | Trip ${gpsTrip.toFixed(1)}km`;
+        elL2.textContent = 'Max 58 | <<Reset >>+5km/h';
+      } else if (simMode === 3) {
+        elL1.textContent = `[${macroIdx + 1}/4] ${macros[macroIdx]}`;
+        elL2.textContent = macroMsg || '<<Chon ||CHAY >>Chon';
+      } else {
+        elL1.textContent = '[1/3] BTC: $96,420.50';
+        elL2.textContent = '24h: +2.41% | 4G Live';
+      }
+    }
+
+    function press(btn) {
+      const now = Date.now();
+      if (!menuOpen && btn === 'next' && lastBtn === 'prev' && now - lastBtnTime < 950) {
+        menuOpen = true;
+        menuIdx = simMode;
+        lastBtn = null;
+        renderSim();
+        return;
+      }
+      lastBtn = btn;
+      lastBtnTime = now;
+
+      if (menuOpen) {
+        if (btn === 'prev') menuIdx = (menuIdx - 1 + APPS.length) % APPS.length;
+        if (btn === 'next') menuIdx = (menuIdx + 1) % APPS.length;
+        if (btn === 'center') { simMode = menuIdx; menuOpen = false; macroMsg = ''; }
+        renderSim();
+        return;
+      }
+
+      if (simMode === 0) {
+        if (btn === 'prev') rpgEnemy -= 14;
+        if (btn === 'center') rpgEnemy -= 7;
+        if (btn === 'next' && rpgPot > 0) { rpgPot--; rpgHp = Math.min(100, rpgHp + 35); }
+        if (rpgEnemy <= 0) { rpgFloor++; rpgEnemy = 32 + rpgFloor * 8; rpgHp = Math.min(100, rpgHp + 15); }
+        else { rpgHp = Math.max(10, rpgHp - (btn === 'center' ? 3 : 8)); }
+      } else if (simMode === 1) {
+        if (btn === 'center') cardFlip = !cardFlip;
+        else { cardIdx = (cardIdx + 1) % cards.length; cardFlip = false; }
+      } else if (simMode === 2) {
+        if (btn === 'prev') { gpsSpeed = 0; gpsTrip = 0; }
+        else if (btn === 'next') { gpsSpeed = Math.min(95, gpsSpeed + 7); gpsTrip += 0.3; }
+        else { gpsSpeed = gpsSpeed > 0 ? 0 : 42; }
+      } else if (simMode === 3) {
+        if (btn === 'prev') { macroIdx = (macroIdx - 1 + macros.length) % macros.length; macroMsg = ''; }
+        else if (btn === 'next') { macroIdx = (macroIdx + 1) % macros.length; macroMsg = ''; }
+        else { macroMsg = `DA CHAY: ${macros[macroIdx]}`; }
+      }
+      renderSim();
+    }
+
+    document.getElementById('sim-prev').addEventListener('click', () => press('prev'));
+    document.getElementById('sim-center').addEventListener('click', () => press('center'));
+    document.getElementById('sim-next').addEventListener('click', () => press('next'));
+
+    // Toggle Hub vs Watchface preview inside watch unit
+    const hubView = document.getElementById('sim-hub-view');
+    const wfView = document.getElementById('sim-wf-view');
+    const helper = document.getElementById('sim-helper');
+    const sliderWrap = document.getElementById('wf-slider-wrap');
+    const tabHub = document.getElementById('tab-sim-hub');
+    const tabWf = document.getElementById('tab-sim-wf');
+
+    tabHub.addEventListener('click', () => {
+      tabHub.classList.add('active'); tabWf.classList.remove('active');
+      hubView.style.display = 'flex'; wfView.style.display = 'none';
+      helper.style.display = 'block'; sliderWrap.style.display = 'none';
+    });
+
+    tabWf.addEventListener('click', () => {
+      tabWf.classList.add('active'); tabHub.classList.remove('active');
+      hubView.style.display = 'none'; wfView.style.display = 'flex';
+      helper.style.display = 'none'; sliderWrap.style.display = 'block';
+    });
+
+    const stages = [
+      [0, 'LV.0 TRUNG DIEN', '🥚'],
+      [2500, 'LV.1 RONG CON', '🦖'],
+      [5000, 'LV.2 RONG LUA', '🐉'],
+      [7500, 'LV.3 BAO TO', '⚡'],
+      [10000, 'LV.4 HUYEN THOAI', '👑']
+    ];
+    document.getElementById('wf-step-slider').addEventListener('input', (e) => {
+      const steps = Number(e.target.value);
+      let chosen = stages[0];
+      for (const s of stages) if (steps >= s[0]) chosen = s;
+      document.getElementById('wf-stage-name').textContent = chosen[1];
+      document.getElementById('wf-stage-icon').textContent = chosen[2];
+      document.getElementById('wf-steps-label').textContent = `STEP ${steps}`;
+    });
+
+    function updateClock() {
+      const d = new Date();
+      const s = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      document.getElementById('sim-clock').textContent = s;
+      document.getElementById('wf-clock').textContent = s;
+    }
+    updateClock();
+    setInterval(updateClock, 15000);
+    renderSim();
+  </script>
+</body>
+</html>
