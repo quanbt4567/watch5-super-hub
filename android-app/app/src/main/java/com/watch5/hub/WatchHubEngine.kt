@@ -458,7 +458,7 @@ object WatchHubEngine {
         scope.launch {
             try {
                 val primary = geminiModel.ifBlank { "gemini-helium" }
-                val candidates = linkedSetOf(primary, "gemini-2.5-flash", "gemini-2.0-flash")
+                val candidates = linkedSetOf(primary, "gemini-3.8-flash")
                 val payload = JSONObject().put(
                     "contents",
                     JSONArray().put(

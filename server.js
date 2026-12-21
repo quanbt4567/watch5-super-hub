@@ -563,7 +563,7 @@ async function askGeminiForWatch(prompt, apiKey, modelName, notifyNtfy = true) {
   const key = apiKey || process.env.GEMINI_API_KEY || '';
   const primary = (modelName || process.env.GEMINI_MODEL || 'gemini-helium').trim();
   if (!key) return { ok: false, pages: [{ title: 'Chua co GEMINI_API_KEY', artist: 'Nhap key o tab AI hoac dung Feed' }] };
-  const candidates = [...new Set([primary, 'gemini-2.5-flash', 'gemini-2.0-flash'])];
+  const candidates = [...new Set([primary, 'gemini-3.8-flash'])];
   let lastErr = 'Không nhận được phản hồi';
   try {
     for (const model of candidates) {
