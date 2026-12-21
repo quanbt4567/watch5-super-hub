@@ -971,7 +971,7 @@ class MainActivity : AppCompatActivity() {
                     ContextCompat.startForegroundService(this, i)
                 }
                 WatchHubEngine.selectMode(WatchMode.NAVIGATION, announce = false)
-                WatchHubEngine.startNavigation(input.text.toString())
+                WatchHubEngine.startNavigation(input.text.toString(), this)
             }
             .setNegativeButton("Hủy", null)
             .show()

@@ -1656,11 +1656,11 @@ object WatchHubEngine {
         }
     }
 
-    fun startNavigation(destinationQuery: String) {
+    fun startNavigation(destinationQuery: String, context: Context? = null) {
         val dest = destinationQuery.trim()
         if (dest.isBlank()) return
         navDestination = dest
-        navStatus = "Đang tìm đường tới $dest..."
+        navStatus = "Đang định vị GPS & tìm đường tới $dest..."
         navSteps.clear()
         navStepIdx = 0
         navActive = true
@@ -1668,10 +1668,32 @@ object WatchHubEngine {
 
         scope.launch {
             try {
+                // 1. Grab instant location fix (Fused / Wi-Fi Network / GPS / Passive) — works even indoors!
+                if (!hasLocationFix && context != null) {
+                    trySeedLocation(context)
+                }
+                // Wait up to 6s for live service location fix if still acquiring
+                var waited = 0
+                while (!hasLocationFix && waited < 6000) {
+                    kotlinx.coroutines.delay(300L)
+                    waited += 300
+                    if (!hasLocationFix && context != null && waited % 1200 == 0) {
+                        trySeedLocation(context)
+                    }
+                }
                 if (!hasLocationFix) {
-                    navStatus = "Đang chờ GPS định vị vị trí hiện tại... Hãy bật GPS và thử lại!"
+                    val locOff = context != null && try {
+                        val lm = context.getSystemService(Context.LOCATION_SERVICE) as? android.location.LocationManager
+                        lm != null && !lm.isLocationEnabled
+                    } catch (_: Exception) { false }
+
+                    navStatus = if (locOff) {
+                        "Công tắc Vị trí (GPS) trên điện thoại đang TẮT! Kéo thanh trạng thái bật Vị trí lên."
+                    } else {
+                        "Chưa lấy được vị trí hiện tại. Hãy bật Vị trí (GPS) + độ chính xác cao rồi thử lại."
+                    }
                     navActive = false
-                    pushWatchAlert("Chưa có GPS", "Hãy bật Vị trí (GPS) ngoài trời rồi bấm Bắt đầu lại.", "default", "warning")
+                    pushWatchAlert("Chưa lấy được vị trí", navStatus, "default", "warning")
                     notifyChanged()
                     return@launch
                 }
@@ -1741,6 +1763,50 @@ object WatchHubEngine {
             }
             notifyChanged()
         }
+    }
+
+    @android.annotation.SuppressLint("MissingPermission")
+    private fun trySeedLocation(context: Context) {
+        try {
+            val lm = context.getSystemService(Context.LOCATION_SERVICE) as? android.location.LocationManager ?: return
+            val providers = mutableListOf<String>()
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                providers.add(android.location.LocationManager.FUSED_PROVIDER)
+            }
+            providers.add(android.location.LocationManager.GPS_PROVIDER)
+            providers.add(android.location.LocationManager.NETWORK_PROVIDER)
+            providers.add(android.location.LocationManager.PASSIVE_PROVIDER)
+
+            var best: android.location.Location? = null
+            for (p in providers) {
+                val loc = try { lm.getLastKnownLocation(p) } catch (_: Exception) { null }
+                if (loc != null && (best == null || loc.time > best.time)) {
+                    best = loc
+                }
+            }
+            if (best != null) {
+                lastLat = best.latitude
+                lastLon = best.longitude
+                hasLocationFix = true
+                return
+            }
+            // Request single active current location (Android 11+) via Network/Fused so it works indoors too!
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                val p = when {
+                    android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
+                        lm.isProviderEnabled(android.location.LocationManager.FUSED_PROVIDER) -> android.location.LocationManager.FUSED_PROVIDER
+                    lm.isProviderEnabled(android.location.LocationManager.NETWORK_PROVIDER) -> android.location.LocationManager.NETWORK_PROVIDER
+                    else -> android.location.LocationManager.GPS_PROVIDER
+                }
+                lm.getCurrentLocation(p, null, context.mainExecutor) { loc ->
+                    if (loc != null) {
+                        lastLat = loc.latitude
+                        lastLon = loc.longitude
+                        hasLocationFix = true
+                    }
+                }
+            }
+        } catch (_: Exception) {}
     }
 
     fun stopNavigation() {
