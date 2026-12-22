@@ -2,6 +2,9 @@ package com.watch5.hub
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -2418,9 +2421,21 @@ object WatchHubEngine {
     }
 
     fun analyzeTimetableImage(imageBase64: String, onResult: (List<TimetableEntry>?, String?) -> Unit) {
+        // Callback luôn chạy trên main thread: gọi Toast/Dialog từ luồng IO
+        // là nguyên nhân văng app (Can't create handler / wrong thread).
+        fun deliver(entries: List<TimetableEntry>?, error: String?) {
+            Handler(Looper.getMainLooper()).post {
+                try {
+                    onResult(entries, error)
+                } catch (t: Throwable) {
+                    Log.e("WatchHubEngine", "analyzeTimetableImage callback loi", t)
+                    addLog("Loi hien thi ket qua TKB AI: ${t.message}")
+                }
+            }
+        }
         val key = geminiApiKey
         if (key.isBlank()) {
-            onResult(null, "Chưa nhập Gemini API Key — vào Cài đặt để nhập.")
+            deliver(null, "Chưa nhập Gemini API Key — vào Cài đặt để nhập.")
             return
         }
         scope.launch {
@@ -2430,47 +2445,87 @@ Mỗi phần tử có dạng: {"dow": 2-8, "h": 0-23, "m": 0-59, "subject": "tê
 dow: 2=Thứ2, 3=Thứ3, 4=Thứ4, 5=Thứ5, 6=Thứ6, 7=Thứ7, 8=CN
 Chỉ trả về JSON array, không giải thích, không markdown.
 Nếu không đọc được ảnh, trả về []."""
-                val payload = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(
-                    JSONObject().put("inlineData", JSONObject().put("mimeType", "image/jpeg").put("data", imageBase64))
-                        .put("text", prompt)
-                ))))
-                val model = geminiModel.ifBlank { "gemini-helium" }
-                val url = "https://generativelanguage.googleapis.com/v1beta/models/${URLEncoder.encode(model, "UTF-8")}:generateContent?key=${URLEncoder.encode(key, "UTF-8")}"
-                val res = httpPostJson(url, payload, readTimeoutMs = 30_000)
-                val txt = res?.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")?.optJSONObject(0)?.optString("text")
-                if (txt.isNullOrBlank()) {
-                    val apiErr = res?.optJSONObject("error")?.optString("message") ?: ""
-                    if (apiErr.contains("image input", ignoreCase = true) || apiErr.contains("does not support", ignoreCase = true)) {
-                        onResult(null, "Model \"$model\" không hỗ trợ đọc ảnh — hãy đổi sang gemini-2.0-flash trong Cài đặt để phân tích ảnh thời khóa biểu.")
-                    } else {
-                        onResult(null, "AI không phản hồi — thử lại.")
+                // inlineData và text phải là HAI part riêng, gộp một part bị API từ chối.
+                val payload = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", JSONArray()
+                    .put(JSONObject().put("inlineData", JSONObject().put("mimeType", "image/jpeg").put("data", imageBase64)))
+                    .put(JSONObject().put("text", prompt))
+                )))
+                // Model mặc định (gemini-helium) không đọc được ảnh: ưu tiên model
+                // vision, model người dùng chọn chỉ dùng nếu trông có khả năng vision.
+                val selected = geminiModel.ifBlank { "gemini-helium" }
+                val candidates = linkedSetOf("gemini-2.0-flash")
+                if (selected.contains("flash", true) || selected.contains("pro", true) ||
+                    selected.contains("vision", true)
+                ) candidates.add(selected)
+                candidates.add("gemini-1.5-flash")
+
+                var lastErr = "Không nhận được phản hồi (timeout/mạng)"
+                for (model in candidates) {
+                    val url = "https://generativelanguage.googleapis.com/v1beta/models/${URLEncoder.encode(model, "UTF-8")}:generateContent?key=${URLEncoder.encode(key, "UTF-8")}"
+                    val res = httpPostJson(url, payload, readTimeoutMs = 30_000)
+                    val parts = res?.optJSONArray("candidates")?.optJSONObject(0)
+                        ?.optJSONObject("content")?.optJSONArray("parts")
+                    val txt = if (parts == null) "" else buildString {
+                        for (i in 0 until parts.length()) {
+                            append(parts.optJSONObject(i)?.optString("text") ?: "")
+                        }
                     }
-                    return@launch
+                    if (txt.isNotBlank()) {
+                        val entries = parseTimetableEntries(txt)
+                        if (entries.isEmpty()) {
+                            deliver(null, "Không đọc được môn học nào từ ảnh — thử ảnh rõ hơn.")
+                        } else {
+                            deliver(entries, null)
+                        }
+                        return@launch
+                    }
+                    val errObj = res?.optJSONObject("error")
+                    val apiErr = errObj?.optString("message") ?: ""
+                    val code = errObj?.optInt("code", 0) ?: 0
+                    if (apiErr.isNotBlank()) {
+                        // Hiện lỗi thật của API thay vì "AI không phản hồi".
+                        lastErr = "[$model${if (code > 0) " HTTP $code" else ""}] $apiErr"
+                        addLog("Gemini TKB $lastErr")
+                        // Key sai / hết quyền thì đổi model cũng vậy, dừng ngay.
+                        if (code == 401 || code == 403 ||
+                            apiErr.contains("API key", true)
+                        ) break
+                    } else {
+                        lastErr = "[$model] Không nhận được phản hồi (timeout/mạng)"
+                        addLog("Gemini TKB $lastErr")
+                    }
                 }
-                val jsonStr = txt.replace(Regex("```json|```"), "").trim()
-                val arr = JSONArray(jsonStr)
-                val entries = mutableListOf<TimetableEntry>()
-                for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i)
-                    entries.add(TimetableEntry(
-                        id = "ai_${System.currentTimeMillis()}_$i",
-                        dayOfWeek = o.optInt("dow", 2).coerceIn(2, 8),
-                        hour = o.optInt("h", 7).coerceIn(0, 23),
-                        minute = o.optInt("m", 0).coerceIn(0, 59),
-                        subject = o.optString("subject", "").take(48),
-                        room = o.optString("room", "").take(28),
-                        leadMinutes = 10
-                    ))
-                }
-                if (entries.isEmpty()) {
-                    onResult(null, "Không đọc được môn học nào từ ảnh — thử ảnh rõ hơn.")
-                } else {
-                    onResult(entries, null)
-                }
-            } catch (e: Exception) {
-                onResult(null, "Lỗi phân tích: ${e.message}")
+                deliver(null, "Lỗi AI đọc thời khóa biểu: $lastErr")
+            } catch (t: Throwable) {
+                Log.e("WatchHubEngine", "analyzeTimetableImage loi", t)
+                deliver(null, "Lỗi phân tích: ${t.message ?: t.javaClass.simpleName}")
             }
         }
+    }
+
+    private fun parseTimetableEntries(raw: String): List<TimetableEntry> {
+        // Model đôi khi kèm lời dẫn/markdown quanh JSON: cắt đúng đoạn [ ... ].
+        val cleaned = raw.replace(Regex("```json|```"), "").trim()
+        val from = cleaned.indexOf('[')
+        val to = cleaned.lastIndexOf(']')
+        if (from < 0 || to <= from) return emptyList()
+        val arr = JSONArray(cleaned.substring(from, to + 1))
+        val entries = mutableListOf<TimetableEntry>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val subject = o.optString("subject", "").trim().take(48)
+            if (subject.isBlank()) continue
+            entries.add(TimetableEntry(
+                id = "ai_${System.currentTimeMillis()}_$i",
+                dayOfWeek = o.optInt("dow", 2).coerceIn(2, 8),
+                hour = o.optInt("h", 7).coerceIn(0, 23),
+                minute = o.optInt("m", 0).coerceIn(0, 59),
+                subject = subject,
+                room = o.optString("room", "").take(28),
+                leadMinutes = 10
+            ))
+        }
+        return entries
     }
 
     private fun checkTimetableDue() {

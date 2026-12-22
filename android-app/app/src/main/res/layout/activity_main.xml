@@ -1451,6 +1451,19 @@
                             app:cornerRadius="12dp"
                             app:strokeColor="@color/cyan" />
                     </LinearLayout>
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnPermissionCenter"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="44dp"
+                        android:layout_marginTop="10dp"
+                        android:text="Cấp quyền đầy đủ"
+                        android:textAllCaps="false"
+                        android:textColor="@color/cyan"
+                        android:textSize="13sp"
+                        app:cornerRadius="12dp"
+                        app:strokeColor="@color/cyan" />
                 </LinearLayout>
 
                 <!-- Scheduled Reminders Card (Offline + ntfy -> Mi Fitness) -->

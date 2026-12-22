@@ -127,17 +127,47 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
+    // Giải mã ảnh có lấy mẫu: ảnh gốc vài chục MP decode thẳng dễ OOM văng app.
+    private fun decodeSampledBitmap(uri: Uri, maxDim: Int = 1600): android.graphics.Bitmap? {
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        contentResolver.openInputStream(uri)?.use {
+            android.graphics.BitmapFactory.decodeStream(it, null, bounds)
+        }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        while (bounds.outWidth / (sample * 2) >= maxDim || bounds.outHeight / (sample * 2) >= maxDim) {
+            sample *= 2
+        }
+        val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+        return contentResolver.openInputStream(uri)?.use {
+            android.graphics.BitmapFactory.decodeStream(it, null, opts)
+        }
+    }
+
+    private fun toastSafe(msg: String, long: Boolean = true) {
+        if (isFinishing || isDestroyed) return
+        try {
+            Toast.makeText(this, msg, if (long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
+        } catch (_: Throwable) {
+        }
+    }
+
     private val photoFacePickerLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri == null) return@registerForActivityResult
         Thread {
             try {
-                val raw = contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it) }
+                val raw = decodeSampledBitmap(uri)
                 runOnUiThread {
-                    if (raw != null) showPhotoStudioOptionsDialog(raw)
-                    else Toast.makeText(this, "Không mở được ảnh này!", Toast.LENGTH_SHORT).show()
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    try {
+                        if (raw != null) showPhotoStudioOptionsDialog(raw)
+                        else toastSafe("Không mở được ảnh này!", long = false)
+                    } catch (t: Throwable) {
+                        toastSafe("Lỗi mở ảnh: ${t.message ?: t.javaClass.simpleName}")
+                    }
                 }
-            } catch (e: Exception) {
-                runOnUiThread { Toast.makeText(this, "Lỗi đọc ảnh: ${e.message}", Toast.LENGTH_LONG).show() }
+            } catch (t: Throwable) {
+                runOnUiThread { toastSafe("Lỗi đọc ảnh: ${t.message ?: t.javaClass.simpleName}") }
             }
         }.start()
     }
@@ -147,9 +177,9 @@ class MainActivity : AppCompatActivity() {
         Toast.makeText(this, "Đang gửi ảnh cho AI phân tích...", Toast.LENGTH_SHORT).show()
         Thread {
             try {
-                val bitmap = contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it) }
+                val bitmap = decodeSampledBitmap(uri)
                 if (bitmap == null) {
-                    runOnUiThread { Toast.makeText(this, "Không mở được ảnh!", Toast.LENGTH_SHORT).show() }
+                    runOnUiThread { toastSafe("Không mở được ảnh!", long = false) }
                     return@Thread
                 }
                 val scaled = if (bitmap.width > 1024 || bitmap.height > 1024) {
@@ -160,21 +190,30 @@ class MainActivity : AppCompatActivity() {
                 scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, baos)
                 val base64 = android.util.Base64.encodeToString(baos.toByteArray(), android.util.Base64.NO_WRAP)
                 runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
                     WatchHubEngine.analyzeTimetableImage(base64) { entries, error ->
-                        if (error != null) {
-                            Toast.makeText(this, error, Toast.LENGTH_LONG).show()
-                        } else if (entries != null) {
-                            showTimetablePreviewDialog(entries)
+                        // Callback đã về main thread (WatchHubEngine lo), vẫn bọc
+                        // try/catch để không lỗi nào thoát ra làm văng app.
+                        try {
+                            if (isFinishing || isDestroyed) return@analyzeTimetableImage
+                            if (error != null) {
+                                toastSafe(error)
+                            } else if (entries != null) {
+                                showTimetablePreviewDialog(entries)
+                            }
+                        } catch (t: Throwable) {
+                            toastSafe("Lỗi thời khóa biểu AI: ${t.message ?: t.javaClass.simpleName}")
                         }
                     }
                 }
-            } catch (e: Exception) {
-                runOnUiThread { Toast.makeText(this, "Lỗi đọc ảnh: ${e.message}", Toast.LENGTH_LONG).show() }
+            } catch (t: Throwable) {
+                runOnUiThread { toastSafe("Lỗi đọc ảnh: ${t.message ?: t.javaClass.simpleName}") }
             }
         }.start()
     }
 
     private fun showTimetablePreviewDialog(entries: List<TimetableEntry>) {
+        if (isFinishing || isDestroyed) return
         val days = arrayOf("CN", "T2", "T3", "T4", "T5", "T6", "T7")
         val lines = entries.joinToString("\n") { e ->
             val dow = if (e.dayOfWeek == 8) "CN" else "T${e.dayOfWeek - 1}"
@@ -184,12 +223,16 @@ class MainActivity : AppCompatActivity() {
             .setTitle("AI tìm thấy ${entries.size} môn học")
             .setMessage(lines)
             .setPositiveButton("Lưu tất cả") { _, _ ->
-                entries.forEach { WatchHubEngine.timetable.add(it) }
-                WatchHubEngine.timetable.sortWith(compareBy<TimetableEntry> { it.dayOfWeek }.thenBy { it.hour * 60 + it.minute })
-                WatchHubEngine.saveTimetable()
-                WatchHubEngine.addLog("AI import TKb: +${entries.size} mon")
-                WatchHubEngine.notifyChanged()
-                Toast.makeText(this, "Đã lưu ${entries.size} môn học!", Toast.LENGTH_SHORT).show()
+                try {
+                    entries.forEach { WatchHubEngine.timetable.add(it) }
+                    WatchHubEngine.timetable.sortWith(compareBy<TimetableEntry> { it.dayOfWeek }.thenBy { it.hour * 60 + it.minute })
+                    WatchHubEngine.saveTimetable()
+                    WatchHubEngine.addLog("AI import TKb: +${entries.size} mon")
+                    WatchHubEngine.notifyChanged()
+                    toastSafe("Đã lưu ${entries.size} môn học!", long = false)
+                } catch (t: Throwable) {
+                    toastSafe("Lỗi lưu thời khóa biểu: ${t.message ?: t.javaClass.simpleName}")
+                }
             }
             .setNegativeButton("Hủy", null)
             .show()
@@ -260,6 +303,18 @@ class MainActivity : AppCompatActivity() {
 
         // Request remaining permissions needed for watch face & bridge service
         requestFullPermissions()
+
+        // Lần đầu sau onboarding: mở màn hình Cấp quyền đầy đủ (popup quyền
+        // runtime + dẫn qua từng quyền đặc biệt) nếu chưa đủ quyền.
+        if (!prefs.getBoolean("permission_center_shown", false) &&
+            !PermissionCenter.allRequiredGranted(this)
+        ) {
+            prefs.edit().putBoolean("permission_center_shown", true).apply()
+            try {
+                startActivity(Intent(this, PermissionCenterActivity::class.java))
+            } catch (_: Throwable) {
+            }
+        }
 
         // Init Settings inputs & version badge
         val ver = AppUpdater.getCurrentVersionName(this)
@@ -377,6 +432,13 @@ class MainActivity : AppCompatActivity() {
             }
             Toast.makeText(this, "Đã lưu cấu hình!", Toast.LENGTH_SHORT).show()
         }
+        b.btnPermissionCenter.setOnClickListener {
+            try {
+                startActivity(Intent(this, PermissionCenterActivity::class.java))
+            } catch (t: Throwable) {
+                toastSafe("Không mở được màn hình cấp quyền: ${t.message ?: t.javaClass.simpleName}")
+            }
+        }
         b.btnTestNtfy.setOnClickListener {
             WatchHubEngine.saveNtfySettings(b.etNtfyTopic.text.toString(), b.swNtfyPushAll.isChecked)
             WatchHubEngine.pushWatchAlert(
@@ -479,15 +541,9 @@ class MainActivity : AppCompatActivity() {
             multiPermLauncher.launch(perms.toTypedArray())
         }
 
-        // Notification listener access (music passthrough) — needs system settings page
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR2) {
-            val enabled = android.provider.Settings.Secure.getString(
-                contentResolver, "enabled_notification_listeners"
-            )?.contains(packageName) == true
-            if (!enabled) {
-                Toast.makeText(this, "Cần cấp quyền Lắng nghe thông báo (Setting > Ứng dụng > Đặc biệt > Truy cập thông báo) để bản nhạc hiện lên đồng hồ", Toast.LENGTH_LONG).show()
-            }
-        }
+        // Quyền đặc biệt (Truy cập thông báo, pin...) do màn hình
+        // Cấp quyền đầy đủ (PermissionCenterActivity) dẫn người dùng qua,
+        // không còn toast chỉ đường mò trong Cài đặt hệ thống.
     }
 
     override fun onStart() {
@@ -1621,6 +1677,7 @@ class MainActivity : AppCompatActivity() {
         }
         Toast.makeText(this, "AI đang phân tích ảnh thời khóa biểu...", Toast.LENGTH_LONG).show()
         Thread {
+          try {
             val scaled = if (sourcePhoto.width > 1024 || sourcePhoto.height > 1024) {
                 val ratio = minOf(1024f / sourcePhoto.width, 1024f / sourcePhoto.height)
                 android.graphics.Bitmap.createScaledBitmap(sourcePhoto, (sourcePhoto.width * ratio).toInt(), (sourcePhoto.height * ratio).toInt(), true)
@@ -1634,16 +1691,28 @@ class MainActivity : AppCompatActivity() {
                         Toast.makeText(this, error ?: "Không đọc được môn học nào — thử ảnh rõ hơn.", Toast.LENGTH_LONG).show()
                         return@analyzeTimetableImage
                     }
-                    Toast.makeText(this, "AI tìm thấy ${entries.size} môn — đang render bảng TKB...", Toast.LENGTH_SHORT).show()
+                    toastSafe("AI tìm thấy ${entries.size} môn — đang render bảng TKB...", long = false)
                     val isLite = WatchHubEngine.watchModel == WatchDeviceModel.RW5L
                     Thread {
-                        val rendered = Gen2WatchfaceStudio.renderTimetableWatchfaceBitmap(isLite, entries)
-                        runOnUiThread {
-                            showWatchfaceExportDialog(rendered, "MyTimetableAI", "TimetableAI_Watch5.bin", isLite)
+                        try {
+                            val rendered = Gen2WatchfaceStudio.renderTimetableWatchfaceBitmap(isLite, entries)
+                            runOnUiThread {
+                                if (isFinishing || isDestroyed) return@runOnUiThread
+                                try {
+                                    showWatchfaceExportDialog(rendered, "MyTimetableAI", "TimetableAI_Watch5.bin", isLite)
+                                } catch (t: Throwable) {
+                                    toastSafe("Lỗi tạo mặt TKB: ${t.message ?: t.javaClass.simpleName}")
+                                }
+                            }
+                        } catch (t: Throwable) {
+                            runOnUiThread { toastSafe("Lỗi render bảng TKB: ${t.message ?: t.javaClass.simpleName}") }
                         }
                     }.start()
                 }
             }
+          } catch (t: Throwable) {
+            runOnUiThread { toastSafe("Lỗi thời khóa biểu AI: ${t.message ?: t.javaClass.simpleName}") }
+          }
         }.start()
     }
 
@@ -1887,7 +1956,10 @@ class MainActivity : AppCompatActivity() {
         // Build changelog from release notes if available, otherwise default
         val notes = AppUpdater.latestRelease?.notes?.trim()
             ?.ifBlank {
-                """- Sửa lỗi AI đọc ảnh thời khóa biểu: tự dùng model đang chọn trong Cài đặt (mặc định gemini-2.0-flash hỗ trợ đọc ảnh)
+                """- v2.6.5: Sửa văng app khi tạo thời khóa biểu AI từ ảnh (callback về luồng chính, ảnh lớn không tràn bộ nhớ)
+- Thời khóa biểu AI: payload Gemini đúng chuẩn, fallback model đọc ảnh gemini-2.0-flash, hiện lỗi API thật thay vì "AI không phản hồi"
+- Thêm màn hình Cấp quyền đầy đủ: popup xin quyền tại chỗ, tự mở lần đầu nếu chưa đủ quyền, nút trong tab Cài đặt
+- Sửa lỗi AI đọc ảnh thời khóa biểu: tự dùng model đang chọn trong Cài đặt (mặc định gemini-2.0-flash hỗ trợ đọc ảnh)
 - Báo lỗi rõ ràng nếu model không hỗ trợ đọc ảnh, nhắn đổi sang gemini-2.0-flash
 - Thêm preset model nhanh: gemini-helium / gemini-3.8-flash / gemini-nano-banana-3
 - Nhạc điện thoại: xác thực lại trạng thái phát/tắt sau mỗi lệnh (không đoán), hiển thị tên bài/ca sĩ thật
