@@ -97,6 +97,16 @@ class MainActivity : AppCompatActivity() {
         ActivityResultContracts.RequestPermission()
     ) { /* optional */ }
 
+    private val multiPermLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        results.forEach { (perm, granted) ->
+            if (!granted) {
+                WatchHubEngine.addLog("Perm denied: $perm")
+            }
+        }
+    }
+
     private var pendingQrScanCallback: ((String) -> Unit)? = null
     private val qrImagePickerLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri == null) return@registerForActivityResult
@@ -248,6 +258,9 @@ class MainActivity : AppCompatActivity() {
             notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
 
+        // Request remaining permissions needed for watch face & bridge service
+        requestFullPermissions()
+
         // Init Settings inputs & version badge
         val ver = AppUpdater.getCurrentVersionName(this)
         b.tvSubtitle.text = "Redmi Watch 5 Active • v$ver"
@@ -259,6 +272,14 @@ class MainActivity : AppCompatActivity() {
         b.swNtfyPushAll.isChecked = WatchHubEngine.ntfyPushAll
         b.swAsciiSafe.isChecked = WatchHubEngine.asciiSafe
         b.swComboMenu.isChecked = WatchHubEngine.comboMenuEnabled
+
+        // Show "What's New" once per new version after user updates
+        showWhatNewDialogIfNeeded(ver)
+
+        // Model preset buttons
+        b.btnModelHelium.setOnClickListener { b.etGeminiModel.setText("gemini-helium") }
+        b.btnModelFlash.setOnClickListener { b.etGeminiModel.setText("gemini-3.8-flash") }
+        b.btnModelNanoBanana.setOnClickListener { b.etGeminiModel.setText("gemini-nano-banana-3") }
         b.swFc2Btn.isChecked = WatchHubEngine.fcPrevFlips
 
         // Bottom Navigation (5 Tabs)
@@ -441,6 +462,32 @@ class MainActivity : AppCompatActivity() {
             insets
         }
         ViewCompat.requestApplyInsets(b.rootContainer)
+    }
+
+    private fun requestFullPermissions() {
+        val perms = mutableListOf<String>()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) perms.add(Manifest.permission.POST_NOTIFICATIONS)
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.FOREGROUND_SERVICE) != PackageManager.PERMISSION_GRANTED) {
+            perms.add(Manifest.permission.FOREGROUND_SERVICE)
+        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.WAKE_LOCK) != PackageManager.PERMISSION_GRANTED) {
+            perms.add(Manifest.permission.WAKE_LOCK)
+        }
+        if (perms.isNotEmpty()) {
+            multiPermLauncher.launch(perms.toTypedArray())
+        }
+
+        // Notification listener access (music passthrough) — needs system settings page
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR2) {
+            val enabled = android.provider.Settings.Secure.getString(
+                contentResolver, "enabled_notification_listeners"
+            )?.contains(packageName) == true
+            if (!enabled) {
+                Toast.makeText(this, "Cần cấp quyền Lắng nghe thông báo (Setting > Ứng dụng > Đặc biệt > Truy cập thông báo) để bản nhạc hiện lên đồng hồ", Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     override fun onStart() {
@@ -1830,6 +1877,44 @@ class MainActivity : AppCompatActivity() {
             }
         }
     }
+
+    private fun showWhatNewDialogIfNeeded(currentVer: String) {
+        val prefs = getSharedPreferences("watch5_hub_prefs", Context.MODE_PRIVATE)
+        val lastShown = prefs.getString("last_shown_version", "")
+        if (lastShown == currentVer) return
+        prefs.edit().putString("last_shown_version", currentVer).apply()
+
+        // Build changelog from release notes if available, otherwise default
+        val notes = AppUpdater.latestRelease?.notes?.trim()
+            ?.ifBlank {
+                """- Sửa lỗi AI đọc ảnh thời khóa biểu: tự dùng model đang chọn trong Cài đặt (mặc định gemini-2.0-flash hỗ trợ đọc ảnh)
+- Báo lỗi rõ ràng nếu model không hỗ trợ đọc ảnh, nhắn đổi sang gemini-2.0-flash
+- Thêm preset model nhanh: gemini-helium / gemini-3.8-flash / gemini-nano-banana-3
+- Nhạc điện thoại: xác thực lại trạng thái phát/tắt sau mỗi lệnh (không đoán), hiển thị tên bài/ca sĩ thật
+- Yêu cầu full quyền runtime: thông báo, foreground service, wake lock, lắng nghe thông báo (nhạc)
+- Thêm lịch sử bản cập nhật (What's New) hiển thị sau mỗi lần nâng cấp"""
+            }
+            ?: defaultChangelog()
+
+        val cleanNotes = notes
+            .replace(Regex("[#*`]"), "")
+            .trim()
+            .take(1200)
+
+        AlertDialog.Builder(this)
+            .setTitle("Có gì mới trong v$currentVer")
+            .setMessage(cleanNotes)
+            .setPositiveButton("T hiểu", null)
+            .show()
+    }
+
+    private fun defaultChangelog(): String =
+        """- Sửa lỗi AI đọc ảnh thời khóa biểu: tự dùng model đang chọn trong Cài đặt (mặc định gemini-2.0-flash hỗ trợ đọc ảnh)
+- Báo lỗi rõ ràng nếu model không hỗ trợ đọc ảnh, nhắn đổi sang gemini-2.0-flash
+- Thêm preset model nhanh: gemini-helium / gemini-3.8-flash / gemini-nano-banana-3
+- Nhạc điện thoại: xác thực lại trạng thái phát/tắt sau mỗi lệnh (không đoán), hiển thị tên bài/ca sĩ thật
+- Yêu cầu full quyền runtime: thông báo, foreground service, wake lock, lắng nghe thông báo (nhạc)
+- Thêm lịch sử bản cập nhật (What's New) hiển thị sau mỗi lần nâng cấp"""
 
     private fun showUpdateDialog(release: ReleaseInfo) {
         val cur = AppUpdater.getCurrentVersionName(this)

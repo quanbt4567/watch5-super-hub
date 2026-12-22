@@ -269,21 +269,40 @@ class Watch5BridgeService : Service() {
                 return
             }
             val tc = controller.transportControls
-            val state = controller.playbackState?.state
+            val stateBefore = controller.playbackState?.state
             when (btn) {
                 "prev" -> tc.skipToPrevious()
                 "next" -> tc.skipToNext()
                 else -> {
-                    if (state == android.support.v4.media.session.PlaybackStateCompat.STATE_PLAYING) tc.pause() else tc.play()
+                    if (stateBefore == android.support.v4.media.session.PlaybackStateCompat.STATE_PLAYING) tc.pause() else tc.play()
                 }
             }
-            WatchHubEngine.musicLastAction = when (btn) {
-                "prev" -> "Đã chuyển bài trước"
-                "next" -> "Đã chuyển bài tiếp"
-                else -> if (state == android.support.v4.media.session.PlaybackStateCompat.STATE_PLAYING) "Đã tạm dừng" else "Đã phát"
-            }
-            WatchHubEngine.addLog("MediaController: $btn -> ${controller.packageName}")
-            WatchHubEngine.notifyChanged()
+            // Re-query real state after a short delay so musicLastAction reflects truth
+            mainHandler.postDelayed({
+                try {
+                    val mc = android.media.session.MediaController(this, controller.sessionToken)
+                    val stateAfter = mc.playbackState?.state
+                    val md = mc.metadata
+                    val title = md?.getString(MediaMetadataCompat.METADATA_KEY_TITLE) ?: ""
+                    val artist = md?.getString(MediaMetadataCompat.METADATA_KEY_ARTIST) ?: ""
+                    WatchHubEngine.onMusicMetadataUpdate(title, artist, stateAfter == android.support.v4.media.session.PlaybackStateCompat.STATE_PLAYING)
+                    WatchHubEngine.musicLastAction = when (btn) {
+                        "prev" -> "Đã chuyển bài trước${if (title.isNotBlank()) ": $title" else ""}"
+                        "next" -> "Đã chuyển bài tiếp${if (title.isNotBlank()) ": $title" else ""}"
+                        else -> if (stateAfter == android.support.v4.media.session.PlaybackStateCompat.STATE_PLAYING) "Đang phát${if (title.isNotBlank()) ": $title" else ""}" else "Đã tạm dừng${if (title.isNotBlank()) ": $title" else ""}"
+                    }
+                    WatchHubEngine.addLog("MediaController: $btn -> ${controller.packageName} -> $stateAfter")
+                    WatchHubEngine.notifyChanged()
+                } catch (e: Exception) {
+                    WatchHubEngine.musicLastAction = when (btn) {
+                        "prev" -> "Đã chuyển bài trước"
+                        "next" -> "Đã chuyển bài tiếp"
+                        else -> if (stateBefore == android.support.v4.media.session.PlaybackStateCompat.STATE_PLAYING) "Đã tạm dừng" else "Đã phát"
+                    }
+                    WatchHubEngine.addLog("Loi kiem tra trang thai nhac sau lenh: ${e.message}")
+                    WatchHubEngine.notifyChanged()
+                }
+            }, 400L)
         } catch (e: Exception) {
             WatchHubEngine.addLog("Loi dieu khien nhac DT: ${e.message}")
         }

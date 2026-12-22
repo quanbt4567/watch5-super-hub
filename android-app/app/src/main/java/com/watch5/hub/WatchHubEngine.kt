@@ -521,7 +521,7 @@ object WatchHubEngine {
         scope.launch {
             try {
                 val primary = geminiModel.ifBlank { "gemini-helium" }
-                val candidates = linkedSetOf(primary, "gemini-3.8-flash")
+                val candidates = linkedSetOf(primary, "gemini-3.8-flash", "gemini-nano-banana-3")
                 val payload = JSONObject().put(
                     "contents",
                     JSONArray().put(
@@ -2434,11 +2434,17 @@ Nếu không đọc được ảnh, trả về []."""
                     JSONObject().put("inlineData", JSONObject().put("mimeType", "image/jpeg").put("data", imageBase64))
                         .put("text", prompt)
                 ))))
-                val url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${URLEncoder.encode(key, "UTF-8")}"
+                val model = geminiModel.ifBlank { "gemini-helium" }
+                val url = "https://generativelanguage.googleapis.com/v1beta/models/${URLEncoder.encode(model, "UTF-8")}:generateContent?key=${URLEncoder.encode(key, "UTF-8")}"
                 val res = httpPostJson(url, payload, readTimeoutMs = 30_000)
                 val txt = res?.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")?.optJSONObject(0)?.optString("text")
                 if (txt.isNullOrBlank()) {
-                    onResult(null, "AI không phản hồi — thử lại.")
+                    val apiErr = res?.optJSONObject("error")?.optString("message") ?: ""
+                    if (apiErr.contains("image input", ignoreCase = true) || apiErr.contains("does not support", ignoreCase = true)) {
+                        onResult(null, "Model \"$model\" không hỗ trợ đọc ảnh — hãy đổi sang gemini-2.0-flash trong Cài đặt để phân tích ảnh thời khóa biểu.")
+                    } else {
+                        onResult(null, "AI không phản hồi — thử lại.")
+                    }
                     return@launch
                 }
                 val jsonStr = txt.replace(Regex("```json|```"), "").trim()
