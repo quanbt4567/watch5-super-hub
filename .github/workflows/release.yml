@@ -28,10 +28,11 @@ jobs:
           gradle-version: "8.7"
       - name: Restore debug keystore
         env:
-          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSPHRASE: ${{ secrets.KEYSTORE_PASSPHRASE }}
         run: |
           mkdir -p ~/.android
-          echo "$DEBUG_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > ~/.android/debug.keystore
+          tr -d '[:space:]' < ci/debug.keystore.enc.b64 | base64 -d > /tmp/debug.keystore.enc
+          openssl enc -d -aes-256-cbc -pbkdf2 -in /tmp/debug.keystore.enc -out ~/.android/debug.keystore -pass env:KEYSTORE_PASSPHRASE
       - name: Build Debug APK
         working-directory: android-app
         run: gradle assembleDebug
