@@ -577,6 +577,93 @@ object Gen2WatchfaceStudio {
     }
 
     /**
+     * Renders upcoming Calendar Events & Notes with full date & time directly onto a
+     * Watch 5 Active (320x385) or Watch 5 Lite (410x502) .bin watchface!
+     */
+    fun renderAgendaNotesWatchfaceBitmap(
+        isLite: Boolean,
+        items: List<AgendaDisplayItem>,
+        headerTitle: String = "LỊCH & GHI CHÚ"
+    ): Bitmap {
+        val w = if (isLite) 410 else 320
+        val h = if (isLite) 502 else 385
+        val s = if (isLite) 1.28f else 1f
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.rgb(6, 10, 18))
+
+        val hudH = if (isLite) 76f else 60f
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        // Top live clock + battery HUD bar
+        paint.color = Color.rgb(12, 20, 34)
+        c.drawRect(0f, 0f, w.toFloat(), hudH, paint)
+        paint.color = Color.rgb(109, 228, 245)
+        c.drawRect(0f, hudH - 2f, w.toFloat(), hudH, paint)
+
+        val colX = if (isLite) 98f else 79f
+        val colY1 = if (isLite) 30f else 24f
+        val colY2 = if (isLite) 48f else 39f
+        val dotSz = if (isLite) 6f else 5f
+        paint.color = Color.rgb(52, 211, 153)
+        c.drawRect(colX, colY1, colX + dotSz, colY1 + dotSz, paint)
+        c.drawRect(colX, colY2, colX + dotSz, colY2 + dotSz, paint)
+        paint.color = Color.rgb(148, 163, 184)
+        paint.textSize = if (isLite) 15f else 12f
+        paint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+        paint.textAlign = Paint.Align.RIGHT
+        c.drawText("BAT", if (isLite) 330f else 255f, if (isLite) 46f else 38f, paint)
+
+        // Section title
+        paint.textAlign = Paint.Align.CENTER
+        paint.color = Color.rgb(186, 251, 102)
+        paint.textSize = 14f * s
+        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        c.drawText(headerTitle.take(26), w / 2f, hudH + 20f * s, paint)
+
+        val topStart = hudH + 28f * s
+        val visible = items.take(5)
+        if (visible.isEmpty()) {
+            paint.color = Color.rgb(133, 133, 142)
+            paint.textSize = 13f * s
+            c.drawText("Chưa có lịch / ghi chú nào", w / 2f, topStart + 50f * s, paint)
+            return quantizeBitmap240(bmp, dither = false)
+        }
+
+        val padX = 10f * s
+        val gap = 6f * s
+        val cardH = ((h - topStart - 10f * s - gap * (visible.size - 1)) / visible.size).coerceAtMost(58f * s)
+        val dtPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            textSize = 10.5f * s
+        }
+        val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            textSize = 12.5f * s
+            color = Color.WHITE
+        }
+
+        visible.forEachIndexed { idx, item ->
+            val top = topStart + idx * (cardH + gap)
+            val rect = RectF(padX, top, w - padX, top + cardH)
+            paint.color = Color.rgb(20, 24, 34)
+            c.drawRoundRect(rect, 8f * s, 8f * s, paint)
+
+            val accent = if (item.isEvent) Color.rgb(109, 228, 245) else Color.rgb(186, 251, 102)
+            paint.color = accent
+            c.drawRoundRect(RectF(padX, top, padX + 4f * s, top + cardH), 3f * s, 3f * s, paint)
+
+            dtPaint.color = accent
+            c.drawText(item.headerDateTime.take(30), padX + 10f * s, top + 16f * s, dtPaint)
+
+            val tagPrefix = if (item.isEvent) "[L] " else "[N] "
+            c.drawText((tagPrefix + item.title).take(30), padX + 10f * s, top + 34f * s, titlePaint)
+        }
+
+        return quantizeBitmap240(bmp, dither = false)
+    }
+
+    /**
      * Fast 240-color quantizer (6x6x6 RGB cube = 216 + 24 pure grays = 240 <= 256 colors)
      * with optional Floyd-Steinberg dithering so photos look crisp and compress cleanly.
      */

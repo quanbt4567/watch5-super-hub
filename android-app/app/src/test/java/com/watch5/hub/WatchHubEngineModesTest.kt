@@ -24,10 +24,10 @@ class WatchHubEngineModesTest {
     }
 
     @Test
-    fun miniOsMenu_opensAfterFourCenterTapsAndNavigates() {
+    fun miniOsMenu_opensAfterThreeCenterTapsAndNavigates() {
         WatchHubEngine.selectMode(WatchMode.RPG, announce = false)
         assertFalse(WatchHubEngine.wristMenuOpen)
-        repeat(4) { WatchHubEngine.handleButton("center", "test") }
+        repeat(3) { WatchHubEngine.handleButton("center", "test") }
         assertTrue(WatchHubEngine.wristMenuOpen)
 
         val startIdx = WatchHubEngine.wristMenuIdx
@@ -42,9 +42,19 @@ class WatchHubEngineModesTest {
     }
 
     @Test
-    fun miniOsMenu_requiresFiveTapsInMusicPassMode() {
+    fun miniOsMenu_doubleCenterModeOpensInTwoTaps() {
+        WatchHubEngine.saveMenuTriggerMode("double_center")
+        WatchHubEngine.selectMode(WatchMode.RPG, announce = false)
+        WatchHubEngine.handleButton("center", "test")
+        assertFalse(WatchHubEngine.wristMenuOpen)
+        WatchHubEngine.handleButton("center", "test")
+        assertTrue(WatchHubEngine.wristMenuOpen)
+    }
+
+    @Test
+    fun miniOsMenu_requiresFourTapsInMusicPassMode() {
         WatchHubEngine.selectMode(WatchMode.MUSIC_PASS, announce = false)
-        repeat(4) { WatchHubEngine.handleButton("center", "test") }
+        repeat(3) { WatchHubEngine.handleButton("center", "test") }
         assertFalse(WatchHubEngine.wristMenuOpen)
         WatchHubEngine.handleButton("center", "test")
         assertTrue(WatchHubEngine.wristMenuOpen)

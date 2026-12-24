@@ -10,13 +10,17 @@
     <!-- Optional: only requested when user activates GPS Speedometer mode -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- Optional: only requested when user syncs device calendar events -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
     <!-- In-app OTA update from GitHub Releases -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Hộp thoại chạy nền không giới hạn pin một chạm (màn hình Cấp quyền đầy đủ) -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
-    <!-- Android 11+ package visibility for direct 1-tap watchface handoff -->
+    <!-- Android 11+ package visibility for direct 1-tap watchface & Maps handoff -->
     <queries>
+        <package android:name="com.google.android.apps.maps" />
+        <package android:name="com.tailscale.ipn" />
         <package android:name="com.mc.xiaomi1" />
         <package android:name="io.heckel.ntfy" />
         <package android:name="com.xiaomi.wearable" />
@@ -41,6 +45,12 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Receive 1-tap Shared Notes from Xiaomi Notes, Google Keep, Notion, Zalo, Chrome... -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
 

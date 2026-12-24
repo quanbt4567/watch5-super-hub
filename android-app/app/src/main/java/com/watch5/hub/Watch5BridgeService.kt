@@ -376,24 +376,30 @@ class Watch5BridgeService : Service() {
         }
     }
 
+    private val resumePlayingRunnable = Runnable {
+        if (WatchHubEngine.isServiceRunning && ::mediaSession.isInitialized) {
+            val cur = WatchHubEngine.getDisplay()
+            mediaSession.setPlaybackState(buildPlaybackState(PlaybackStateCompat.STATE_PLAYING, cur.progressCurrentMs))
+            pushMetadataAndNotification(force = true)
+        }
+    }
+
     private fun dispatchHardwareButton(btn: String, src: String) {
         val now = System.currentTimeMillis()
-        if (now - lastHardwareBtnAt < 220L) return
+        val minGap = if (btn == "center") 150L else 200L
+        if (now - lastHardwareBtnAt < minGap) return
         lastHardwareBtnAt = now
         WatchHubEngine.handleButton(btn, src)
     }
 
     private fun pulsePlaybackState() {
-        mediaSession.setPlaybackState(buildPlaybackState(PlaybackStateCompat.STATE_PAUSED))
-        mainHandler.postDelayed({
-            if (WatchHubEngine.isServiceRunning) {
-                mediaSession.setPlaybackState(buildPlaybackState(PlaybackStateCompat.STATE_PLAYING))
-                pushMetadataAndNotification(force = true)
-            }
-        }, 180L)
+        val disp = WatchHubEngine.getDisplay()
+        mainHandler.removeCallbacks(resumePlayingRunnable)
+        mediaSession.setPlaybackState(buildPlaybackState(PlaybackStateCompat.STATE_PAUSED, disp.progressCurrentMs))
+        mainHandler.postDelayed(resumePlayingRunnable, 220L)
     }
 
-    private fun buildPlaybackState(state: Int): PlaybackStateCompat {
+    private fun buildPlaybackState(state: Int, positionMs: Long = 1000L): PlaybackStateCompat {
         val actions = PlaybackStateCompat.ACTION_PLAY or
             PlaybackStateCompat.ACTION_PAUSE or
             PlaybackStateCompat.ACTION_PLAY_PAUSE or
@@ -402,7 +408,7 @@ class Watch5BridgeService : Service() {
             PlaybackStateCompat.ACTION_STOP
         return PlaybackStateCompat.Builder()
             .setActions(actions)
-            .setState(state, 1000L, 1.0f)
+            .setState(state, positionMs.coerceAtLeast(0L), 0f)
             .build()
     }
 
@@ -451,11 +457,11 @@ class Watch5BridgeService : Service() {
             .putString(MediaMetadataCompat.METADATA_KEY_TITLE, disp.title)
             .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, artist)
             .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, "Redmi Watch Hub")
-            .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, 60_000L)
+            .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, disp.progressTotalMs.coerceAtLeast(1000L))
             .build()
 
         mediaSession.setMetadata(metadata)
-        mediaSession.setPlaybackState(buildPlaybackState(PlaybackStateCompat.STATE_PLAYING))
+        mediaSession.setPlaybackState(buildPlaybackState(PlaybackStateCompat.STATE_PLAYING, disp.progressCurrentMs))
 
         val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         nm.notify(NOTIF_ID, buildMediaNotification(disp))

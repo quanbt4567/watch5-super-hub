@@ -38,7 +38,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="1dp"
-                android:text="Redmi Watch 5 Active • v2.6.8"
+                android:text="Redmi Watch 5 Active • v2.6.9"
                 android:textColor="@color/text_muted"
                 android:textSize="12sp" />
         </LinearLayout>
@@ -503,7 +503,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"
                         android:lineSpacingExtra="3dp"
-                        android:text="1. Bật kết nối đồng hồ (nút Bật bên trên)\n2. Mở màn hình Nhạc trên Redmi Watch\n3. Bấm ⏮/⏯/⏭ để điều khiển\n4. Bấm 4 lần ⏯ để mở Mini-OS Menu"
+                        android:text="1. Bật kết nối đồng hồ (nút Bật bên trên)\n2. Mở màn hình Nhạc trên Redmi Watch\n3. Bấm ⏮/⏯/⏭ để điều khiển\n4. Mở Mini-OS Menu: bấm 3 lần ⏯ (hoặc ⏮→⏭, tùy biến trong Cài đặt)"
                         android:textColor="@color/text_muted"
                         android:textSize="12sp" />
                 </LinearLayout>
@@ -562,7 +562,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="15 Ứng dụng cổ tay"
+                        android:text="16 Ứng dụng cổ tay"
                         android:textColor="@color/text_primary"
                         android:textSize="18sp"
                         android:textStyle="bold" />
@@ -1237,7 +1237,7 @@
                             android:fontFamily="monospace"
                             android:paddingHorizontal="10dp"
                             android:paddingVertical="3dp"
-                            android:text="v2.6.8"
+                            android:text="v2.6.9"
                             android:textColor="@color/accent_bright"
                             android:textSize="11sp"
                             android:textStyle="bold" />
@@ -1316,6 +1316,21 @@
                         android:textColor="@color/text_primary"
                         android:textColorHint="@color/text_muted"
                         android:textSize="14sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnTailscaleGuide"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="38dp"
+                        android:layout_marginTop="8dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:text="Hướng dẫn kết nối PC từ xa bằng Tailscale (4G)"
+                        android:textAllCaps="false"
+                        android:textColor="@color/cyan"
+                        android:textSize="12sp"
+                        app:cornerRadius="10dp"
+                        app:strokeColor="@color/cyan" />
 
                     <TextView
                         android:layout_width="wrap_content"
@@ -1712,9 +1727,22 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:checked="true"
-                        android:text="Bấm 4 lần nút giữa ⏯ (hoặc ⏮→⏭) để mở Mini-OS Menu"
+                        android:text="Cho phép tổ hợp ⏮→⏭ (trong 1.8s) để mở Mini-OS Menu"
                         android:textColor="@color/text_secondary"
                         android:textSize="13sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnMenuTriggerPicker"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="44dp"
+                        android:layout_marginTop="6dp"
+                        android:text="Cách mở Menu: Bấm 3 lần ⏯ hoặc ⏮→⏭"
+                        android:textAllCaps="false"
+                        android:textColor="@color/cyan"
+                        android:textSize="12sp"
+                        app:cornerRadius="12dp"
+                        app:strokeColor="@color/cyan" />
 
                     <com.google.android.material.switchmaterial.SwitchMaterial
                         android:id="@+id/swFc2Btn"

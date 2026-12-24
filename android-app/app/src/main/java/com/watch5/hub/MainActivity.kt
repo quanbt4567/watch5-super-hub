@@ -68,6 +68,7 @@ class MainActivity : AppCompatActivity() {
     private val appTiles by lazy {
         listOf(
             AppTileMeta(WatchMode.WATCHFACE_GAME, "Game Hình Nền", "Nuôi Rồng & Né Thiên Thạch qua Media Controller", R.drawable.ic_nav_faces, "#BAFB66"),
+            AppTileMeta(WatchMode.CALENDAR_NOTES, "Lịch & Ghi chú", "Đồng bộ Lịch máy, Share ghi chú & hiện đủ ngày giờ", R.drawable.ic_app_cards, "#38BDF8"),
             AppTileMeta(WatchMode.AI_FEED, "AI & Tin nhanh", "2 nút hỏi nhanh → ntfy chữ to", R.drawable.ic_app_ai, "#22D3EE"),
             AppTileMeta(WatchMode.MUSIC_PASS, "Nhạc điện thoại", "Điều khiển Spotify / YT Music gốc", R.drawable.ic_app_music, "#F43F5E"),
             AppTileMeta(WatchMode.NAVIGATION, "Chỉ đường Maps", "Báo sắp rẽ tiếng Việt qua ntfy", R.drawable.ic_app_nav, "#10B981"),
@@ -231,6 +232,30 @@ class MainActivity : AppCompatActivity() {
             WatchHubEngine.addLog("Da cap quyen GPS! San sang do toc do.")
             WatchHubEngine.notifyChanged()
         }
+    }
+
+    private val calendarPermLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            syncDeviceCalendarNow(showToast = true)
+        } else {
+            Toast.makeText(this, "Cần cấp quyền Đọc Lịch để đồng bộ trực tiếp từ điện thoại.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private val notesFolderPickerLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        try {
+            contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+        } catch (_: Exception) {}
+        WatchHubEngine.saveCalendarNotesPrefs(folderUri = uri.toString())
+        syncNotesFolderNow(showToast = true)
     }
 
     private val uiListener: () -> Unit = {
@@ -425,6 +450,7 @@ class MainActivity : AppCompatActivity() {
         b.btnPermissionCenter.setOnClickListener {
             startActivity(Intent(this, PermissionCenterActivity::class.java))
         }
+        b.btnTailscaleGuide.setOnClickListener { showTailscaleGuideDialog() }
         b.btnAddReminder.setOnClickListener { showAddReminderDialog() }
         b.swBatteryAlert.isChecked = WatchHubEngine.batteryAlertEnabled
         b.swBatteryAlert.setOnCheckedChangeListener { _, checked ->
@@ -444,6 +470,7 @@ class MainActivity : AppCompatActivity() {
         b.swComboMenu.setOnCheckedChangeListener { _, checked ->
             WatchHubEngine.saveSettings(b.etPcUrl.text.toString(), b.swAsciiSafe.isChecked, checked)
         }
+        b.btnMenuTriggerPicker.setOnClickListener { showMenuTriggerPickerDialog() }
         b.swFc2Btn.setOnCheckedChangeListener { _, checked ->
             WatchHubEngine.updateFcPrevFlips(checked)
         }
@@ -473,6 +500,7 @@ class MainActivity : AppCompatActivity() {
 
         buildMacroDeckPad()
         renderAll()
+        handleIncomingShareIntent(intent)
 
         if (!AppUpdater.autoCheckedThisSession) {
             AppUpdater.autoCheckedThisSession = true
@@ -528,6 +556,7 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        handleIncomingShareIntent(intent)
     }
 
     override fun onResume() {
@@ -537,6 +566,14 @@ class MainActivity : AppCompatActivity() {
             AppUpdater.launchApkInstaller(this, pending)
         }
         refreshUpdateUi()
+
+        // Tự động làm mới Lịch điện thoại nếu đã cấp quyền & cách lần đồng bộ trước > 5 phút
+        if (WatchHubEngine.calSyncEnabled &&
+            PhoneCalendarNotesSync.hasCalendarPermission(this) &&
+            (System.currentTimeMillis() - WatchHubEngine.calLastSyncMs) > 5 * 60_000L
+        ) {
+            syncDeviceCalendarNow(showToast = false)
+        }
 
         // Nếu vừa quay lại từ Cài đặt Notification Listener và đã bật -> tự động start service
         if (pendingStartAfterListenerGrant && isNotificationListenerEnabled()) {
@@ -594,6 +631,7 @@ class MainActivity : AppCompatActivity() {
         val ver = AppUpdater.getCurrentVersionName(this)
         b.tvSubtitle.text = "${WatchHubEngine.watchModel.label} • v$ver"
         b.btnSelectWatchModel.text = "Dòng đồng hồ: ${WatchHubEngine.watchModel.label} (${WatchHubEngine.watchModel.res})"
+        b.btnMenuTriggerPicker.text = "Cách mở Menu: ${WatchHubEngine.menuTriggerLabel()}"
 
         // Service Status & Hero Card
         if (WatchHubEngine.isServiceRunning) {
@@ -979,47 +1017,107 @@ class MainActivity : AppCompatActivity() {
             }
 
             WatchMode.NAVIGATION -> {
-                box.addView(makeCardHeader("Chỉ đường thông qua thông báo", WatchHubEngine.navStatus, R.drawable.ic_app_nav, "#10B981"))
-                box.addView(makeGuideBar("⏮ Bước trước  •  ⏯ Báo lại ngã rẽ qua ntfy  •  ⏭ Bước tiếp theo"))
-                val st = WatchHubEngine.navSteps.getOrNull(WatchHubEngine.navStepIdx)
-                if (WatchHubEngine.navActive && st != null) {
-                    val distStr = if (WatchHubEngine.navDistToNextM >= 1000) {
-                        String.format(Locale.US, "%.1f km", WatchHubEngine.navDistToNextM / 1000.0)
-                    } else {
-                        "${WatchHubEngine.navDistToNextM} m"
-                    }
+                val hasNotifPerm = isNotificationListenerEnabled()
+                val headerSub = when {
+                    WatchHubEngine.gmapsLiveActive -> "🟢 Đang đồng bộ trực tiếp từ Google Maps"
+                    WatchHubEngine.navActive -> WatchHubEngine.navStatus
+                    WatchHubEngine.gmapsLiveSyncEnabled && hasNotifPerm -> "Sẵn sàng đồng bộ tự động khi bạn bật dẫn đường trên Google Maps"
+                    else -> WatchHubEngine.navStatus
+                }
+                box.addView(makeCardHeader("Chỉ đường & Đồng bộ Google Maps", headerSub, R.drawable.ic_app_nav, "#10B981"))
+                box.addView(makeGuideBar("Mở Google Maps dẫn đường như bình thường → tự bắt hướng rẽ & đẩy lên đồng hồ!"))
+
+                if (WatchHubEngine.gmapsLiveActive && WatchHubEngine.gmapsLivePrimary.isNotBlank()) {
                     box.addView(TextView(this).apply {
-                        text = distStr
+                        text = WatchHubEngine.gmapsLivePrimary
                         setTextColor(getColor(R.color.accent_bright))
-                        textSize = 32f
+                        textSize = 18f
                         setTypeface(null, Typeface.BOLD)
                         gravity = Gravity.CENTER
-                        setPadding(0, dp(10), 0, dp(2))
+                        setPadding(0, dp(12), 0, dp(4))
                     })
-                    box.addView(makeSubText(st.instruction, Color.WHITE).apply { gravity = Gravity.CENTER })
-                    box.addView(makeSubText("Bước ${WatchHubEngine.navStepIdx + 1}/${WatchHubEngine.navSteps.size} • Tự động rung ntfy khi còn ~150m & ~40m trước ngã rẽ").apply {
+                    if (WatchHubEngine.gmapsLiveEta.isNotBlank()) {
+                        box.addView(makeSubText("⏱ ${WatchHubEngine.gmapsLiveEta}", Color.WHITE).apply { gravity = Gravity.CENTER })
+                    }
+                    box.addView(makeSubText("Cập nhật: ${WatchHubEngine.formatCompactDateTime(WatchHubEngine.gmapsLiveUpdatedAtMs)} • Bấm ⏯ để báo lại qua ntfy").apply {
                         gravity = Gravity.CENTER
                     })
                 } else {
-                    box.addView(makeSubText("Tự động gửi thông báo tiếng Việt có dấu qua ntfy lên đồng hồ khi sắp rẽ (còn ~150m) và lúc cần rẽ ngay."))
+                    val st = WatchHubEngine.navSteps.getOrNull(WatchHubEngine.navStepIdx)
+                    if (WatchHubEngine.navActive && st != null) {
+                        val distStr = if (WatchHubEngine.navDistToNextM >= 1000) {
+                            String.format(Locale.US, "%.1f km", WatchHubEngine.navDistToNextM / 1000.0)
+                        } else {
+                            "${WatchHubEngine.navDistToNextM} m"
+                        }
+                        box.addView(TextView(this).apply {
+                            text = distStr
+                            setTextColor(getColor(R.color.accent_bright))
+                            textSize = 32f
+                            setTypeface(null, Typeface.BOLD)
+                            gravity = Gravity.CENTER
+                            setPadding(0, dp(10), 0, dp(2))
+                        })
+                        box.addView(makeSubText(st.instruction, Color.WHITE).apply { gravity = Gravity.CENTER })
+                        box.addView(makeSubText("Bước ${WatchHubEngine.navStepIdx + 1}/${WatchHubEngine.navSteps.size} • Tự động rung ntfy khi còn ~150m & ~40m trước ngã rẽ").apply {
+                            gravity = Gravity.CENTER
+                        })
+                    } else {
+                        val syncHint = if (hasNotifPerm) {
+                            "🟢 Đã bật đồng bộ Google Maps trực tiếp (không cần nhập lại địa chỉ): bấm \"Mở Google Maps\", chọn nơi muốn đến và bấm Bắt đầu → hướng rẽ + khoảng cách + giờ đến sẽ tự đẩy lên Redmi Watch!"
+                        } else {
+                            "⚠️ Để đồng bộ trực tiếp với Google Maps, hãy bật quyền \"Truy cập thông báo\" cho Redmi Watch Hub (1 chạm bên dưới — an toàn cho app ngân hàng)."
+                        }
+                        box.addView(makeSubText(syncHint))
+                    }
                 }
+
                 val row = makeRow()
-                row.addView(makeBtn(if (WatchHubEngine.navActive) "Đổi điểm đến" else "Nhập điểm đến", true) { showStartNavDialog() })
-                if (WatchHubEngine.navActive) {
-                    row.addView(makeBtn("Dừng", false) { WatchHubEngine.stopNavigation() })
-                }
-                row.addView(makeBtn("Mở G.Maps", false) {
-                    val q = Uri.encode(WatchHubEngine.navDestination.ifBlank { "Ho Chi Minh" })
-                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=$q"))
-                    runCatching { startActivity(intent) }.onFailure {
+                row.addView(makeBtn("Mở Google Maps", true) {
+                    val dest = WatchHubEngine.navDestination.trim()
+                    if (dest.isNotBlank()) {
+                        val q = Uri.encode(dest)
                         runCatching {
-                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://maps.google.com/?q=$q")))
+                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=$q")))
                         }.onFailure {
-                            Toast.makeText(this@MainActivity, "Không tìm thấy ứng dụng bản đồ hoặc trình duyệt.", Toast.LENGTH_SHORT).show()
+                            runCatching {
+                                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://maps.google.com/?q=$q")))
+                            }.onFailure {
+                                Toast.makeText(this@MainActivity, "Không tìm thấy Google Maps hoặc trình duyệt.", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    } else {
+                        // Mở đúng ứng dụng Google Maps tại vị trí hiện tại — KHÔNG ép chỉ đường đi TP.HCM!
+                        val launchMaps = packageManager.getLaunchIntentForPackage(MusicNotificationListener.PKG_GOOGLE_MAPS)
+                        if (launchMaps != null) {
+                            startActivity(launchMaps)
+                        } else {
+                            runCatching {
+                                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0")))
+                            }.onFailure {
+                                Toast.makeText(this@MainActivity, "Chưa cài ứng dụng Google Maps trên máy.", Toast.LENGTH_SHORT).show()
+                            }
                         }
                     }
                 })
+                row.addView(makeBtn(if (WatchHubEngine.navActive) "Đổi điểm đến" else "Nhập điểm đến", false) { showStartNavDialog() })
+                if (WatchHubEngine.navActive || WatchHubEngine.gmapsLiveActive) {
+                    row.addView(makeBtn("Dừng", false) { WatchHubEngine.stopNavigation() })
+                }
                 box.addView(row)
+
+                val r2 = makeRow()
+                if (!hasNotifPerm) {
+                    r2.addView(makeBtn("Bật quyền đồng bộ Google Maps", true) { openNotificationListenerSettings() })
+                } else {
+                    r2.addView(makeBtn(
+                        if (WatchHubEngine.gmapsLiveSyncEnabled) "Đồng bộ G.Maps: ĐANG BẬT" else "Đồng bộ G.Maps: ĐANG TẮT",
+                        false
+                    ) {
+                        WatchHubEngine.setGoogleMapsLiveSync(!WatchHubEngine.gmapsLiveSyncEnabled)
+                    })
+                }
+                box.addView(r2)
             }
 
             WatchMode.MUSIC_PASS -> {
@@ -1120,6 +1218,215 @@ class MainActivity : AppCompatActivity() {
                     r2.addView(makeBtn("Về chế độ Nuôi Rồng Hình Nền", false) { WatchHubEngine.setWatchfaceGameSubMode("pet") })
                     box.addView(r2)
                 }
+            }
+
+            WatchMode.CALENDAR_NOTES -> {
+                val allItems = WatchHubEngine.getCombinedAgendaItems()
+                val lastSyncStr = if (WatchHubEngine.calLastSyncMs > 0L) {
+                    "Đồng bộ: ${WatchHubEngine.formatCompactDateTime(WatchHubEngine.calLastSyncMs)}"
+                } else {
+                    "Chưa đồng bộ lịch máy"
+                }
+                val permTag = if (PhoneCalendarNotesSync.hasCalendarPermission(this)) "Lịch: Đã cấp quyền" else "Lịch: Chưa cấp quyền"
+                box.addView(
+                    makeCardHeader(
+                        "Lịch & Ghi chú (${WatchHubEngine.syncedCalendarEvents.size} lịch • ${WatchHubEngine.hubNotes.size} ghi chú)",
+                        "$lastSyncStr • $permTag • ${WatchHubEngine.calDaysAhead} ngày tới",
+                        R.drawable.ic_app_cards,
+                        "#38BDF8"
+                    )
+                )
+                box.addView(makeGuideBar("⏮ Mục trước  •  ⏯ Đọc đủ ngày giờ qua ntfy  •  ⏭ Mục sau  •  Hoặc Share từ Notes/Keep!"))
+
+                // Filter bar
+                val filterRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    setPadding(0, dp(10), 0, dp(4))
+                }
+                val filters = listOf(
+                    "all" to "Tất cả",
+                    "calendar" to "Chỉ Lịch",
+                    "notes" to "Ghi chú",
+                    "pinned" to "Đã ghim"
+                )
+                filters.forEach { (key, lbl) ->
+                    val active = WatchHubEngine.calNotesFilter == key
+                    filterRow.addView(TextView(this).apply {
+                        text = lbl
+                        textSize = 11.5f
+                        setTypeface(null, if (active) Typeface.BOLD else Typeface.NORMAL)
+                        setTextColor(if (active) getColor(R.color.accent_bright) else getColor(R.color.text_secondary))
+                        setBackgroundResource(if (active) R.drawable.bg_pill_live else R.drawable.bg_pill)
+                        setPadding(dp(11), dp(6), dp(11), dp(6))
+                        layoutParams = LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.WRAP_CONTENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT
+                        ).apply { marginEnd = dp(6) }
+                        setOnClickListener {
+                            WatchHubEngine.saveCalendarNotesPrefs(filter = key)
+                        }
+                    })
+                }
+                box.addView(filterRow)
+
+                // List of items showing FULL date & time
+                if (allItems.isEmpty()) {
+                    box.addView(
+                        makeSubText(
+                            "Chưa có lịch hẹn hoặc ghi chú nào.\n• Bấm \"Đồng bộ Lịch máy\" để kéo lịch trực tiếp từ Google Calendar / Lịch Xiaomi.\n• Bấm \"+ Ghi chú\" hoặc Chia sẻ (Share → Redmi Watch Hub) từ bất kỳ app ghi chú nào!"
+                        )
+                    )
+                } else {
+                    val activeIdx = WatchHubEngine.calNotesIdx.coerceIn(0, allItems.lastIndex)
+                    allItems.take(12).forEachIndexed { idx, item ->
+                        val isSelected = idx == activeIdx
+                        val itemCard = LinearLayout(this).apply {
+                            orientation = LinearLayout.VERTICAL
+                            setBackgroundResource(if (isSelected) R.drawable.bg_card_active else R.drawable.bg_well)
+                            setPadding(dp(12), dp(10), dp(12), dp(10))
+                            layoutParams = LinearLayout.LayoutParams(
+                                LinearLayout.LayoutParams.MATCH_PARENT,
+                                LinearLayout.LayoutParams.WRAP_CONTENT
+                            ).apply { topMargin = dp(8) }
+                            setOnClickListener {
+                                WatchHubEngine.calNotesIdx = idx
+                                WatchHubEngine.notifyChanged()
+                            }
+
+                            // Row 1: Full Date & Time + Category/Calendar Badge
+                            addView(LinearLayout(context).apply {
+                                orientation = LinearLayout.HORIZONTAL
+                                gravity = Gravity.CENTER_VERTICAL
+                                addView(TextView(context).apply {
+                                    text = "${if (item.isEvent) "📅" else if (item.pinned) "📌" else "📝"} ${item.headerDateTime}"
+                                    setTextColor(if (item.isEvent) getColor(R.color.cyan) else getColor(R.color.accent_bright))
+                                    textSize = 11.5f
+                                    setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
+                                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                                })
+                                addView(TextView(context).apply {
+                                    text = item.badge
+                                    setTextColor(getColor(R.color.text_muted))
+                                    textSize = 10.5f
+                                })
+                            })
+
+                            // Row 2: Title
+                            addView(TextView(context).apply {
+                                text = item.title
+                                setTextColor(if (item.done) getColor(R.color.text_muted) else Color.WHITE)
+                                textSize = 14f
+                                setTypeface(null, Typeface.BOLD)
+                                setPadding(0, dp(4), 0, 0)
+                            })
+
+                            // Row 3: Body / location snippet
+                            if (item.body.isNotBlank() && item.body != item.title) {
+                                addView(TextView(context).apply {
+                                    text = item.body
+                                    setTextColor(getColor(R.color.text_secondary))
+                                    textSize = 12f
+                                    maxLines = 2
+                                    setPadding(0, dp(2), 0, 0)
+                                })
+                            }
+
+                            // Row 4: Quick actions
+                            addView(LinearLayout(context).apply {
+                                orientation = LinearLayout.HORIZONTAL
+                                setPadding(0, dp(6), 0, 0)
+                                addView(TextView(context).apply {
+                                    text = "Đẩy ntfy"
+                                    setTextColor(getColor(R.color.cyan))
+                                    textSize = 11.5f
+                                    setTypeface(null, Typeface.BOLD)
+                                    setPadding(0, dp(4), dp(14), dp(2))
+                                    setOnClickListener {
+                                        WatchHubEngine.pushAgendaItemToWatch(item)
+                                        Toast.makeText(context, "Đã đẩy lên đồng hồ!", Toast.LENGTH_SHORT).show()
+                                    }
+                                })
+                                if (!item.isEvent) {
+                                    val noteObj = WatchHubEngine.hubNotes.find { it.id == item.id }
+                                    addView(TextView(context).apply {
+                                        text = if (item.pinned) "Bỏ ghim" else "Ghim"
+                                        setTextColor(getColor(R.color.accent_bright))
+                                        textSize = 11.5f
+                                        setPadding(0, dp(4), dp(14), dp(2))
+                                        setOnClickListener { WatchHubEngine.toggleNotePin(item.id) }
+                                    })
+                                    addView(TextView(context).apply {
+                                        text = if (item.done) "Chưa xong" else "✓ Xong"
+                                        setTextColor(getColor(R.color.amber))
+                                        textSize = 11.5f
+                                        setPadding(0, dp(4), dp(14), dp(2))
+                                        setOnClickListener { WatchHubEngine.toggleNoteDone(item.id) }
+                                    })
+                                    if (noteObj != null) {
+                                        addView(TextView(context).apply {
+                                            text = "Sửa"
+                                            setTextColor(getColor(R.color.text_secondary))
+                                            textSize = 11.5f
+                                            setPadding(0, dp(4), dp(14), dp(2))
+                                            setOnClickListener { showAddOrEditNoteDialog(noteObj) }
+                                        })
+                                    }
+                                    addView(TextView(context).apply {
+                                        text = "Xóa"
+                                        setTextColor(getColor(R.color.danger))
+                                        textSize = 11.5f
+                                        setPadding(0, dp(4), dp(8), dp(2))
+                                        setOnClickListener { WatchHubEngine.deleteNote(item.id) }
+                                    })
+                                }
+                            })
+                        }
+                        box.addView(itemCard)
+                    }
+                }
+
+                // Primary action row
+                val r1 = makeRow()
+                r1.addView(makeBtn("Đồng bộ Lịch máy", true) {
+                    if (!PhoneCalendarNotesSync.hasCalendarPermission(this)) {
+                        calendarPermLauncher.launch(Manifest.permission.READ_CALENDAR)
+                    } else {
+                        syncDeviceCalendarNow(showToast = true)
+                    }
+                })
+                r1.addView(makeBtn("+ Ghi chú", false) { showAddOrEditNoteDialog(null) })
+                box.addView(r1)
+
+                // Secondary sync & customize row
+                val r2 = makeRow()
+                r2.addView(makeBtn("Thư mục .md/.txt", false) {
+                    if (WatchHubEngine.calNotesFolderUri.isNotBlank()) {
+                        AlertDialog.Builder(this)
+                            .setTitle("Đồng bộ thư mục Ghi chú (.md/.txt)")
+                            .setItems(arrayOf("Quét cập nhật lại thư mục hiện tại", "Chọn thư mục ghi chú mới")) { _, which ->
+                                if (which == 0) syncNotesFolderNow(showToast = true)
+                                else notesFolderPickerLauncher.launch(null)
+                            }
+                            .show()
+                    } else {
+                        notesFolderPickerLauncher.launch(null)
+                    }
+                })
+                r2.addView(makeBtn("Dán Clipboard", false) { pasteNoteFromClipboard() })
+                r2.addView(makeBtn("Tùy biến", false) { showCustomizeCalendarNotesDialog() })
+                box.addView(r2)
+
+                // Export to .bin watchface row
+                val r3 = makeRow()
+                r3.addView(makeBtn("Xuất Lịch & Ghi chú làm mặt ĐH (.bin)", false) {
+                    val isLite = WatchHubEngine.watchModel == WatchDeviceModel.RW5L
+                    val bmp = Gen2WatchfaceStudio.renderAgendaNotesWatchfaceBitmap(
+                        isLite = isLite,
+                        items = WatchHubEngine.getCombinedAgendaItems()
+                    )
+                    showWatchfaceExportDialog(bmp, "Lich & Ghi chu", "AgendaNotes_Watch5.bin", isLite)
+                })
+                box.addView(r3)
             }
         }
     }
@@ -2043,6 +2350,333 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun handleIncomingShareIntent(incoming: Intent?) {
+        val shared = PhoneCalendarNotesSync.parseSharedNoteIntent(incoming) ?: return
+        // Prevent re-importing the same share intent on configuration change
+        incoming?.action = Intent.ACTION_MAIN
+        val note = WatchHubEngine.importSharedNote(shared.first, shared.second, source = "share")
+        WatchHubEngine.selectMode(WatchMode.CALENDAR_NOTES, announce = false)
+        b.bottomNav.selectedItemId = R.id.nav_watch
+        Toast.makeText(
+            this,
+            "Đã lưu ghi chú chia sẻ: ${note.title} (${WatchHubEngine.formatCompactDateTime(note.updatedAtMs)})",
+            Toast.LENGTH_LONG
+        ).show()
+    }
+
+    private fun syncDeviceCalendarNow(showToast: Boolean) {
+        Thread {
+            val events = PhoneCalendarNotesSync.syncCalendarEvents(
+                this,
+                daysAhead = WatchHubEngine.calDaysAhead,
+                selectedCalendarIds = WatchHubEngine.calSelectedIds
+            )
+            WatchHubEngine.updateSyncedCalendarEvents(events)
+            runOnUiThread {
+                if (showToast && !isFinishing && !isDestroyed) {
+                    Toast.makeText(
+                        this,
+                        "Đã đồng bộ ${events.size} sự kiện trong ${WatchHubEngine.calDaysAhead} ngày tới!",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun syncNotesFolderNow(showToast: Boolean) {
+        val uri = WatchHubEngine.calNotesFolderUri
+        if (uri.isBlank()) return
+        Thread {
+            val notes = PhoneCalendarNotesSync.syncNotesFromFolderUri(this, uri)
+            WatchHubEngine.mergeFolderNotes(notes)
+            runOnUiThread {
+                if (showToast && !isFinishing && !isDestroyed) {
+                    Toast.makeText(
+                        this,
+                        "Đã đồng bộ ${notes.size} file ghi chú từ thư mục!",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun pasteNoteFromClipboard() {
+        try {
+            val clip = getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+            val text = clip?.primaryClip?.getItemAt(0)?.text?.toString()?.trim().orEmpty()
+            if (text.isBlank()) {
+                Toast.makeText(this, "Clipboard đang trống — hãy copy ghi chú trước!", Toast.LENGTH_SHORT).show()
+                return
+            }
+            val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+            val title = lines.firstOrNull()?.take(60) ?: "Ghi chú Clipboard"
+            val body = if (lines.size > 1) lines.drop(1).joinToString("\n") else text
+            val note = WatchHubEngine.addOrUpdateNote(
+                title = title,
+                content = body,
+                category = "Clipboard",
+                pinned = false,
+                source = "clipboard"
+            )
+            Toast.makeText(this, "Đã lưu ghi chú (${WatchHubEngine.formatCompactDateTime(note.updatedAtMs)})", Toast.LENGTH_SHORT).show()
+        } catch (e: Exception) {
+            Toast.makeText(this, "Lỗi đọc Clipboard: ${e.message}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun showAddOrEditNoteDialog(existing: HubNoteItem?) {
+        val scroll = android.widget.ScrollView(this)
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(10), dp(18), dp(6))
+        }
+        scroll.addView(wrap)
+
+        val etTitle = EditText(this).apply {
+            hint = "Tiêu đề ghi chú (VD: Mua đồ / Nộp báo cáo)"
+            setText(existing?.title ?: "")
+        }
+        val etContent = EditText(this).apply {
+            hint = "Nội dung chi tiết..."
+            setText(existing?.content ?: "")
+            minLines = 3
+            gravity = Gravity.TOP or Gravity.START
+        }
+        val etCat = EditText(this).apply {
+            hint = "Nhãn/Danh mục (VD: Công việc, Học tập, Cá nhân)"
+            setText(existing?.category ?: "Chung")
+        }
+        val existingDueTxt = if ((existing?.dueAtMs ?: 0L) > 0L) {
+            val c = java.util.Calendar.getInstance().apply { timeInMillis = existing!!.dueAtMs }
+            String.format(
+                Locale.US,
+                "%02d/%02d/%04d %02d:%02d",
+                c.get(java.util.Calendar.DAY_OF_MONTH),
+                c.get(java.util.Calendar.MONTH) + 1,
+                c.get(java.util.Calendar.YEAR),
+                c.get(java.util.Calendar.HOUR_OF_DAY),
+                c.get(java.util.Calendar.MINUTE)
+            )
+        } else ""
+        val etDue = EditText(this).apply {
+            hint = "Ngày giờ hạn/nhắc (VD: 25/12 14:30 hoặc 25/12/2026 08:00)"
+            setText(existingDueTxt)
+        }
+        val cbPin = android.widget.CheckBox(this).apply {
+            text = "Ghim lên đầu danh sách"
+            isChecked = existing?.pinned ?: false
+        }
+        wrap.addView(etTitle)
+        wrap.addView(etContent)
+        wrap.addView(etCat)
+        wrap.addView(etDue)
+        wrap.addView(cbPin)
+
+        AlertDialog.Builder(this)
+            .setTitle(if (existing == null) "Thêm Ghi chú (có ngày giờ)" else "Sửa Ghi chú")
+            .setView(scroll)
+            .setPositiveButton("Lưu") { _, _ ->
+                val dueInput = etDue.text.toString().trim()
+                val dueMs = if (dueInput.isNotBlank()) WatchHubEngine.parseVietnameseDateTime(dueInput) else 0L
+                if (dueInput.isNotBlank() && dueMs == 0L) {
+                    Toast.makeText(this, "Định dạng ngày giờ chưa đúng (VD: 25/12 14:30) — đã lưu không có hạn.", Toast.LENGTH_LONG).show()
+                }
+                WatchHubEngine.addOrUpdateNote(
+                    title = etTitle.text.toString(),
+                    content = etContent.text.toString(),
+                    category = etCat.text.toString(),
+                    pinned = cbPin.isChecked,
+                    dueAtMs = dueMs,
+                    editId = existing?.id
+                )
+                Toast.makeText(this, "Đã lưu ghi chú!", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Hủy", null)
+            .show()
+    }
+
+    private fun showCustomizeCalendarNotesDialog() {
+        val scroll = android.widget.ScrollView(this)
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(10), dp(18), dp(6))
+        }
+        scroll.addView(wrap)
+
+        val dayOpts = intArrayOf(1, 3, 7, 14, 30)
+        var chosenDays = WatchHubEngine.calDaysAhead
+        val btnDays = MaterialButton(this).apply {
+            text = "Khoảng đồng bộ lịch: $chosenDays ngày tới"
+            isAllCaps = false
+        }
+        btnDays.setOnClickListener {
+            val labels = dayOpts.map { if (it == 1) "Chỉ hôm nay (1 ngày)" else "$it ngày tới" }.toTypedArray()
+            AlertDialog.Builder(this)
+                .setTitle("Chọn số ngày đồng bộ lịch")
+                .setItems(labels) { _, which ->
+                    chosenDays = dayOpts[which]
+                    btnDays.text = "Khoảng đồng bộ lịch: $chosenDays ngày tới"
+                }
+                .show()
+        }
+
+        val leadOpts = intArrayOf(0, 5, 10, 15, 30, 60)
+        var chosenLead = WatchHubEngine.calRemindLeadMin
+        val btnLead = MaterialButton(this).apply {
+            text = if (chosenLead == 0) "Nhắc trước qua ntfy: Tắt" else "Nhắc trước qua ntfy: $chosenLead phút"
+            isAllCaps = false
+        }
+        btnLead.setOnClickListener {
+            val labels = leadOpts.map { if (it == 0) "Tắt nhắc tự động" else "Nhắc trước $it phút" }.toTypedArray()
+            AlertDialog.Builder(this)
+                .setTitle("Thời gian nhắc lịch & ghi chú qua ntfy")
+                .setItems(labels) { _, which ->
+                    chosenLead = leadOpts[which]
+                    btnLead.text = if (chosenLead == 0) "Nhắc trước qua ntfy: Tắt" else "Nhắc trước qua ntfy: $chosenLead phút"
+                }
+                .show()
+        }
+
+        val selectedIds = WatchHubEngine.calSelectedIds.toMutableSet()
+        val btnPickCals = MaterialButton(this).apply {
+            text = if (selectedIds.isEmpty()) "Chọn nguồn Lịch trên máy (Đang lấy tất cả)" else "Nguồn Lịch đã chọn (${selectedIds.size} lịch)"
+            isAllCaps = false
+        }
+        btnPickCals.setOnClickListener {
+            if (!PhoneCalendarNotesSync.hasCalendarPermission(this)) {
+                calendarPermLauncher.launch(Manifest.permission.READ_CALENDAR)
+                return@setOnClickListener
+            }
+            val cals = PhoneCalendarNotesSync.listDeviceCalendars(this)
+            if (cals.isEmpty()) {
+                Toast.makeText(this, "Không tìm thấy tài khoản Lịch nào trên máy.", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            val labels = cals.map { "${it.name}${if (it.accountName.isNotBlank()) " (${it.accountName})" else ""}" }.toTypedArray()
+            val checked = BooleanArray(cals.size) { i -> selectedIds.isEmpty() || cals[i].id in selectedIds }
+            AlertDialog.Builder(this)
+                .setTitle("Chọn Lịch muốn đồng bộ")
+                .setMultiChoiceItems(labels, checked) { _, which, isChecked ->
+                    checked[which] = isChecked
+                }
+                .setPositiveButton("Áp dụng") { _, _ ->
+                    selectedIds.clear()
+                    val pickedCount = checked.count { it }
+                    if (pickedCount in 1 until cals.size) {
+                        for (i in cals.indices) if (checked[i]) selectedIds.add(cals[i].id)
+                    }
+                    btnPickCals.text = if (selectedIds.isEmpty()) "Chọn nguồn Lịch trên máy (Đang lấy tất cả)" else "Nguồn Lịch đã chọn (${selectedIds.size} lịch)"
+                }
+                .setNegativeButton("Hủy", null)
+                .show()
+        }
+
+        val cbShowEnd = android.widget.CheckBox(this).apply {
+            text = "Hiện đầy đủ giờ bắt đầu – kết thúc (VD: 08:30–10:00)"
+            isChecked = WatchHubEngine.calShowEndTime
+        }
+        val cbShowYear = android.widget.CheckBox(this).apply {
+            text = "Hiện thêm cả năm (VD: T6 25/12/2026)"
+            isChecked = WatchHubEngine.calShowYear
+        }
+        val cbAutoPushShare = android.widget.CheckBox(this).apply {
+            text = "Tự đẩy qua ntfy ngay khi Share ghi chú vào Hub"
+            isChecked = WatchHubEngine.calAutoPushSharedNote
+        }
+
+        wrap.addView(btnPickCals)
+        wrap.addView(btnDays)
+        wrap.addView(btnLead)
+        wrap.addView(cbShowEnd)
+        wrap.addView(cbShowYear)
+        wrap.addView(cbAutoPushShare)
+
+        AlertDialog.Builder(this)
+            .setTitle("Tùy biến Lịch & Ghi chú")
+            .setView(scroll)
+            .setPositiveButton("Lưu & Đồng bộ") { _, _ ->
+                WatchHubEngine.saveCalendarNotesPrefs(
+                    daysAhead = chosenDays,
+                    remindLeadMin = chosenLead,
+                    selectedIds = selectedIds,
+                    showEndTime = cbShowEnd.isChecked,
+                    showYear = cbShowYear.isChecked,
+                    autoPushShared = cbAutoPushShare.isChecked
+                )
+                if (PhoneCalendarNotesSync.hasCalendarPermission(this)) {
+                    syncDeviceCalendarNow(showToast = true)
+                }
+            }
+            .setNegativeButton("Hủy", null)
+            .show()
+    }
+
+    private fun showMenuTriggerPickerDialog() {
+        val keys = arrayOf("both", "triple_center", "double_center", "prev_next")
+        val labels = keys.map { WatchHubEngine.menuTriggerLabel(it) }.toTypedArray()
+        val curIdx = keys.indexOf(WatchHubEngine.menuTriggerMode).coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle("Chọn cách trở về Mini-OS Menu trên đồng hồ")
+            .setSingleChoiceItems(labels, curIdx) { dlg, which ->
+                WatchHubEngine.saveMenuTriggerMode(keys[which])
+                b.swComboMenu.isChecked = WatchHubEngine.comboMenuEnabled
+                Toast.makeText(this, "Đã đổi: ${labels[which]}", Toast.LENGTH_SHORT).show()
+                dlg.dismiss()
+            }
+            .setNegativeButton("Đóng", null)
+            .show()
+    }
+
+    private fun showTailscaleGuideDialog() {
+        val guide = """
+Tailscale giúp điện thoại & Redmi Watch điều khiển máy tính Windows từ xa qua 4G/5G (đi học, đi cà phê vẫn dùng được PC HUD, Slide, 12 Macro) mà KHÔNG cần mở port router!
+
+📌 BƯỚC 1: Cài Tailscale trên Máy tính (Windows)
+• Tải miễn phí tại: tailscale.com/download
+• Cài đặt xong → đăng nhập bằng tài khoản Google / GitHub.
+• Nhìn vào biểu tượng Tailscale góc phải thanh Taskbar → bấm vào tên máy tính để copy IP dạng 100.x.y.z (VD: 100.91.42.18).
+• Bật PC Server của Hub trên Windows (chạy node server.js, mặc định cổng 3456).
+
+📌 BƯỚC 2: Cài Tailscale trên Điện thoại Android
+• Tải app "Tailscale" từ Google Play.
+• Đăng nhập CÙNG tài khoản Google / GitHub như trên máy tính.
+• Gạt công tắc kết nối (Active) → thấy tên máy tính Windows hiện dấu xanh lá là đã thông mạng!
+
+📌 BƯỚC 3: Điền địa chỉ vào Redmi Watch Hub
+• Ở ô "Địa chỉ PC" ngay phía trên, nhập:
+  http://100.x.y.z:3456
+  (thay 100.x.y.z bằng IP Tailscale của máy tính bạn)
+• Bấm "Lưu cấu hình" → góc trên phải đổi từ "4G" thành "PC ●" là kết nối thành công!
+
+💡 MẸO KHẮC PHỤC NẾU KHÔNG KẾT NỐI ĐƯỢC:
+• Kiểm tra Windows Firewall đã cho phép Node.js / cổng 3456 chưa.
+• Kiểm tra cả điện thoại và PC đều đang bật Tailscale (đèn xanh) và dùng chung 1 tài khoản.
+• Nếu chỉ dùng ở nhà chung Wi-Fi, bạn có thể dùng IP LAN nội bộ dạng http://192.168.1.x:3456 mà không cần bật Tailscale.
+        """.trimIndent()
+
+        AlertDialog.Builder(this)
+            .setTitle("Hướng dẫn dùng Tailscale kết nối PC qua 4G")
+            .setMessage(guide)
+            .setPositiveButton("Đã hiểu", null)
+            .setNeutralButton("Mở Tailscale / Tải app") { _, _ ->
+                val launch = packageManager.getLaunchIntentForPackage("com.tailscale.ipn")
+                if (launch != null) {
+                    startActivity(launch)
+                } else {
+                    runCatching {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=com.tailscale.ipn")))
+                    }.onFailure {
+                        runCatching {
+                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=com.tailscale.ipn")))
+                        }
+                    }
+                }
+            }
+            .show()
+    }
+
     private fun showRenamePetDialog() {
         val input = EditText(this).apply {
             hint = "Nhập tên Rồng của bạn"
@@ -2082,12 +2716,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun defaultChangelog(): String =
-        """- MỚI: Game Hình Nền tương tác qua Media Controller (Nuôi Rồng 5 cấp tiến hóa + Né Thiên Thạch 3 làn ngay trên hình nền đồng hồ, hỗ trợ xuất thẳng file .bin làm mặt đồng hồ!)
-- Sửa triệt để lỗi vòng lặp cập nhật OTA & kiểm tra chữ ký/phiên bản APK trước khi cài đặt
-- Sửa lỗi crash FileProvider khi nạp mặt đồng hồ .bin tự tạo qua Notify for Xiaomi
-- Sửa lỗi crash ảnh Thời khóa biểu AI (UI thread), sai thứ trong tuần và cập nhật model Gemini ổn định (gemini-3.8-flash / 3.6-flash / 3.5-flash-lite)
-- Gắn hoàn chỉnh nút "Cấp quyền đầy đủ" & tối ưu hiệu năng giao diện chống giật/treo app
-- Sửa rò rỉ callback MediaController, tự cập nhật khi đổi bài nhạc và hỗ trợ Android 15 edge-to-edge"""
+        """- MỚI: Đồng bộ Lịch điện thoại (CalendarContract) & Ghi chú (Share 1 chạm từ Notes/Keep/Zalo + Thư mục .md/.txt + Clipboard), hiển thị ĐẦY ĐỦ thứ, ngày/tháng, giờ bắt đầu–kết thúc trên app, đồng hồ, ntfy & mặt đồng hồ .bin!
+- MỚI: Đồng bộ trực tiếp chỉ đường Google Maps qua Truy cập thông báo (mở Google Maps dẫn đường như bình thường → tự bắt hướng rẽ, khoảng cách & giờ đến đẩy lên Redmi Watch!)
+- Sửa lỗi bấm "Mở Google Maps" bị ép chỉ đường đi TP. Hồ Chí Minh khi chưa nhập điểm đến
+- Bổ sung hướng dẫn chi tiết cách cài & dùng Tailscale kết nối PC từ xa qua 4G ngay trong Cài đặt
+- Game Hình Nền tương tác qua Media Controller (Nuôi Rồng 5 cấp + Né Thiên Thạch 3 làn + xuất .bin)"""
 
     private fun showUpdateDialog(release: ReleaseInfo) {
         val cur = AppUpdater.getCurrentVersionName(this)

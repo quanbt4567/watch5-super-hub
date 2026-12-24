@@ -51,10 +51,56 @@ enum class WatchMode(val label: String, val tag: String) {
     NAVIGATION("Chi Duong", "MAPS NAV"),
     MUSIC_PASS("Nhac Dien Thoai", "NHAC DT"),
     TELEPROMPTER("Nhac Y Thuyet Trinh", "PROMPTER"),
-    WATCHFACE_GAME("Game Hinh Nen", "WF GAME")
+    WATCHFACE_GAME("Game Hinh Nen", "WF GAME"),
+    CALENDAR_NOTES("Lich & Ghi chu", "LICH & NOTE")
 }
 
 data class DodgeObstacle(var lane: Int, var row: Int)
+
+data class DeviceCalendarAccount(
+    val id: Long,
+    val name: String,
+    val accountName: String,
+    val color: Int
+)
+
+data class SyncedCalendarEvent(
+    val id: String,
+    val calendarId: Long,
+    val calendarName: String,
+    val title: String,
+    val startMs: Long,
+    val endMs: Long,
+    val allDay: Boolean,
+    val location: String = "",
+    val description: String = "",
+    var lastAlertedKey: String = ""
+)
+
+data class HubNoteItem(
+    val id: String,
+    var title: String,
+    var content: String,
+    var category: String = "Chung",
+    var pinned: Boolean = false,
+    var done: Boolean = false,
+    var createdAtMs: Long = System.currentTimeMillis(),
+    var updatedAtMs: Long = System.currentTimeMillis(),
+    var dueAtMs: Long = 0L,
+    var source: String = "hub" // hub | share | folder | clipboard
+)
+
+data class AgendaDisplayItem(
+    val isEvent: Boolean,
+    val id: String,
+    val headerDateTime: String,
+    val compactDateTime: String,
+    val title: String,
+    val body: String,
+    val badge: String,
+    val done: Boolean = false,
+    val pinned: Boolean = false
+)
 
 data class NavStep(
     val instruction: String,
@@ -95,7 +141,9 @@ data class WatchDisplay(
     val artist: String,
     val modeTag: String,
     val isMenu: Boolean = false,
-    val isApproval: Boolean = false
+    val isApproval: Boolean = false,
+    val progressCurrentMs: Long = 1000L,
+    val progressTotalMs: Long = 60_000L
 )
 
 data class ApprovalRequest(
@@ -135,6 +183,7 @@ object WatchHubEngine {
     var lastAiAnswer: String = ""
     var asciiSafe: Boolean = true
     var comboMenuEnabled: Boolean = true
+    var menuTriggerMode: String = "both" // both | triple_center | double_center | prev_next
     var fcPrevFlips: Boolean = false
 
     // Battery Alert state (notify watch via ntfy when phone battery is full or low)
@@ -183,6 +232,22 @@ object WatchHubEngine {
     var wfDodgeBlastAtMs: Long = 0L
     val wfDodgeObstacles = mutableListOf<DodgeObstacle>()
     var wfDodgeLastMsg: String = "Bấm ⏯ để bắt đầu né thiên thạch trên hình nền!"
+
+    // Mode #16: Synced Phone Calendar & Customizable Notes (full date & time everywhere)
+    var calSyncEnabled: Boolean = true
+    var calDaysAhead: Int = 7
+    var calRemindLeadMin: Int = 15
+    val calSelectedIds = mutableSetOf<Long>() // empty = all calendars
+    var calNotesFilter: String = "all" // all | calendar | notes | pinned
+    var calShowEndTime: Boolean = true
+    var calShowYear: Boolean = false
+    var calAutoPushSharedNote: Boolean = true
+    var calNotesFolderUri: String = ""
+    var calLastSyncMs: Long = 0L
+    val syncedCalendarEvents = mutableListOf<SyncedCalendarEvent>()
+    val hubNotes = mutableListOf<HubNoteItem>()
+    var calNotesIdx: Int = 0
+    private val alertedCalendarKeys = mutableSetOf<String>()
 
     // GPS Speedometer & Trip state (Gives Redmi Watch 5 Active live phone GPS!)
     var gpsSpeedKmh: Int = 0
@@ -351,6 +416,16 @@ object WatchHubEngine {
     private var navLastUpdateMs = 0L
     private var navJob: Job? = null
 
+    // Live Google Maps Turn-by-Turn Sync (via NotificationListenerService — zero Accessibility, banking-safe!)
+    var gmapsLiveSyncEnabled: Boolean = true
+    var gmapsLiveActive: Boolean = false
+    var gmapsLivePrimary: String = ""
+    var gmapsLiveDetail: String = ""
+    var gmapsLiveEta: String = ""
+    var gmapsLiveUpdatedAtMs: Long = 0L
+    private var gmapsLastAlertText: String = ""
+    private var gmapsLastAlertAtMs: Long = 0L
+
     // Event Logs
     val logs = mutableListOf<String>()
 
@@ -379,7 +454,9 @@ object WatchHubEngine {
         mathBestStreak = prefs?.getInt("math_best_streak", 0) ?: 0
         asciiSafe = prefs?.getBoolean("ascii_safe", true) ?: true
         comboMenuEnabled = prefs?.getBoolean("combo_menu", true) ?: true
+        menuTriggerMode = prefs?.getString("menu_trigger_mode", "both")?.ifBlank { "both" } ?: "both"
         fcPrevFlips = prefs?.getBoolean("fc_prev_flips", false) ?: false
+        gmapsLiveSyncEnabled = prefs?.getBoolean("gmaps_live_sync", true) ?: true
         loadRpg()
         loadDeck(fcDeckKey)
         loadCounters()
@@ -389,6 +466,7 @@ object WatchHubEngine {
         loadTimetable()
         loadTeleprompter()
         loadWatchfaceGame()
+        loadCalendarNotes()
         nextMathQuestion()
     }
 
@@ -407,6 +485,7 @@ object WatchHubEngine {
         centerTapTimes.clear()
         asciiSafe = true
         comboMenuEnabled = true
+        menuTriggerMode = "both"
         fcPrevFlips = false
         geminiApiKey = ""
         geminiModel = DEFAULT_GEMINI_MODEL
@@ -436,8 +515,17 @@ object WatchHubEngine {
         batteryHighNotified = false; batteryLowNotified = false
         phoneBatteryPct = -1; phoneCharging = false
         navActive = false; navSteps.clear(); navStepIdx = 0; navLastUpdateMs = 0L
+        gmapsLiveSyncEnabled = true; gmapsLiveActive = false
+        gmapsLivePrimary = ""; gmapsLiveDetail = ""; gmapsLiveEta = ""
+        gmapsLiveUpdatedAtMs = 0L; gmapsLastAlertText = ""; gmapsLastAlertAtMs = 0L
         gpsActive = false; gpsHasFix = false; gpsSpeedKmh = 0; gpsMaxKmh = 0; gpsTripKm = 0.0
         resetWatchfaceGame(keepBest = false)
+        calSyncEnabled = true; calDaysAhead = 7; calRemindLeadMin = 15
+        calSelectedIds.clear(); calNotesFilter = "all"
+        calShowEndTime = true; calShowYear = false; calAutoPushSharedNote = true
+        calNotesFolderUri = ""; calLastSyncMs = 0L
+        syncedCalendarEvents.clear(); hubNotes.clear(); calNotesIdx = 0
+        alertedCalendarKeys.clear()
     }
 
     fun addListener(l: () -> Unit) {
@@ -729,33 +817,66 @@ object WatchHubEngine {
     // ------------------------------------------------------------------
     // 3-Button Router (<< prev | || center | >> next)
     // ------------------------------------------------------------------
+    fun saveMenuTriggerMode(newMode: String) {
+        menuTriggerMode = when (newMode) {
+            "triple_center", "double_center", "prev_next", "both" -> newMode
+            else -> "both"
+        }
+        comboMenuEnabled = menuTriggerMode == "both" || menuTriggerMode == "prev_next"
+        prefs?.edit()
+            ?.putString("menu_trigger_mode", menuTriggerMode)
+            ?.putBoolean("combo_menu", comboMenuEnabled)
+            ?.apply()
+        addLog("Da doi cach mo Menu -> $menuTriggerMode")
+        notifyChanged()
+    }
+
+    fun menuTriggerLabel(modeKey: String = menuTriggerMode): String = when (modeKey) {
+        "double_center" -> "Bấm đúp 2 lần ⏯ (nhanh trong 1.2s)"
+        "triple_center" -> "Bấm 3 lần ⏯ (thoải mái trong 4s)"
+        "prev_next" -> "Tổ hợp ⏮ → ⏭ (trong 1.8s)"
+        else -> "Cả 2: Bấm 3 lần ⏯ (4s) hoặc ⏮ → ⏭ (Khuyên dùng)"
+    }
+
     fun handleButton(btn: String, source: String = "watch") {
         val now = System.currentTimeMillis()
-        // 1) Easy 4x Center Tap within 2.8s -> Always return to Mini-OS Menu!
-        // (MUSIC_PASS cần 5 lần vì ⏯ play/pause hay bị bấm nhiều lần)
-        if (btn == "center" && activeApproval == null) {
-            centerTapTimes.addLast(now)
-            while (centerTapTimes.isNotEmpty() && now - centerTapTimes.first() > 2800L) {
-                centerTapTimes.removeFirst()
-            }
-            val needed = if (mode == WatchMode.MUSIC_PASS || mode == WatchMode.WATCHFACE_GAME) 5 else 4
-            if (centerTapTimes.size >= needed) {
-                centerTapTimes.clear()
-                lastBtn = null
-                openWristMenu()
-                return
+        // 1) Center-tap Menu trigger (much wider 4.0s window for Bluetooth AVRCP reliability!)
+        if (btn == "center" && activeApproval == null && !wristMenuOpen) {
+            val useDouble = menuTriggerMode == "double_center" &&
+                mode != WatchMode.MUSIC_PASS && mode != WatchMode.WATCHFACE_GAME
+            val useCenterTrigger = menuTriggerMode == "both" ||
+                menuTriggerMode == "triple_center" ||
+                menuTriggerMode == "double_center"
+            if (useCenterTrigger) {
+                val windowMs = if (useDouble) 1200L else 4000L
+                val needed = when {
+                    useDouble -> 2
+                    mode == WatchMode.MUSIC_PASS -> 4
+                    else -> 3
+                }
+                centerTapTimes.addLast(now)
+                while (centerTapTimes.isNotEmpty() && now - centerTapTimes.first() > windowMs) {
+                    centerTapTimes.removeFirst()
+                }
+                if (centerTapTimes.size >= needed) {
+                    centerTapTimes.clear()
+                    lastBtn = null
+                    openWristMenu()
+                    return
+                }
             }
         } else {
             centerTapTimes.clear()
         }
 
-        // 2) Optional Wrist Mini-OS Combo: << then >> within 950ms
-        // (Tắt trong MUSIC_PASS, WATCHFACE_GAME & SPEED_MATH: ⏮→⏭ là thao tác hợp lệ)
-        if (activeApproval == null && !wristMenuOpen && comboMenuEnabled &&
+        // 2) Optional Wrist Mini-OS Combo: << then >> within 1.8s (widened for Bluetooth latency!)
+        val allowPrevNext = comboMenuEnabled &&
+            (menuTriggerMode == "both" || menuTriggerMode == "prev_next") &&
             mode != WatchMode.MUSIC_PASS &&
             mode != WatchMode.WATCHFACE_GAME &&
-            mode != WatchMode.SPEED_MATH &&
-            btn == "next" && lastBtn == "prev" && (now - lastBtnAt) < 950L
+            mode != WatchMode.SPEED_MATH
+        if (activeApproval == null && !wristMenuOpen && allowPrevNext &&
+            btn == "next" && lastBtn == "prev" && (now - lastBtnAt) < 1800L
         ) {
             lastBtn = null
             openWristMenu()
@@ -816,6 +937,7 @@ object WatchHubEngine {
             WatchMode.MUSIC_PASS -> handleMusicPassthrough(btn)
             WatchMode.TELEPROMPTER -> handleTeleprompter(btn)
             WatchMode.WATCHFACE_GAME -> handleWatchfaceGame(btn)
+            WatchMode.CALENDAR_NOTES -> handleCalendarNotes(btn)
         }
     }
 
@@ -937,6 +1059,15 @@ object WatchHubEngine {
                     "🚀 Game Hình Nền: Né Thiên Thạch" to "Điểm: $wfDodgeScore (Kỷ lục: $wfDodgeBest)\n⏮ Sang Trái | ⏯ Bắn Laser ($wfDodgeBlasts) | ⏭ Sang Phải"
                 } else {
                     "🐉 Game Hình Nền: ${getPetStageName()} (LV$wfPetLevel)" to "Đói $wfPetHunger% • Vui $wfPetHappy% • Năng lượng $wfPetEnergy%\n⏮ Cho ăn | ⏯ Chơi/Luyện | ⏭ Ngủ hồi sức"
+                }
+            }
+            WatchMode.CALENDAR_NOTES -> {
+                val items = getCombinedAgendaItems()
+                val cur = items.getOrNull(calNotesIdx.coerceIn(0, (items.size - 1).coerceAtLeast(0)))
+                if (cur != null) {
+                    "📅 Lịch & Ghi chú (${items.size} mục)" to "${cur.headerDateTime}\n${cur.title}\n⏮ Trước | ⏯ Đọc đầy đủ qua ntfy | ⏭ Sau"
+                } else {
+                    "📅 Lịch & Ghi chú" to "Chưa có sự kiện hoặc ghi chú nào. Mở app bấm Đồng bộ Lịch máy hoặc + Thêm ghi chú."
                 }
             }
         }
@@ -1105,16 +1236,24 @@ object WatchHubEngine {
             }
 
             WatchMode.NAVIGATION -> {
-                val st = navSteps.getOrNull(navStepIdx)
-                if (!navActive || st == null) {
-                    WatchDisplay(toWatchText(navStatus).take(54), "Nhap diem den trong app", "CHI DUONG")
-                } else {
-                    val distStr = if (navDistToNextM >= 1000) String.format(Locale.US, "%.1fkm", navDistToNextM / 1000.0) else "${navDistToNextM}m"
+                if (gmapsLiveActive && gmapsLivePrimary.isNotBlank()) {
                     WatchDisplay(
-                        toWatchText("[$distStr] ${st.instruction}").take(54),
-                        "<<Truoc ||BaoNtfy >>Tiep",
-                        "MAPS NAV"
+                        toWatchText(gmapsLivePrimary).take(54),
+                        toWatchText(gmapsLiveEta.ifBlank { "Google Maps Live | ||BaoNtfy" }).take(54),
+                        "GMAPS LIVE"
                     )
+                } else {
+                    val st = navSteps.getOrNull(navStepIdx)
+                    if (!navActive || st == null) {
+                        WatchDisplay(toWatchText(navStatus).take(54), "Mo Google Maps hoac nhap diem den", "CHI DUONG")
+                    } else {
+                        val distStr = if (navDistToNextM >= 1000) String.format(Locale.US, "%.1fkm", navDistToNextM / 1000.0) else "${navDistToNextM}m"
+                        WatchDisplay(
+                            toWatchText("[$distStr] ${st.instruction}").take(54),
+                            "<<Truoc ||BaoNtfy >>Tiep",
+                            "MAPS NAV"
+                        )
+                    }
                 }
             }
 
@@ -1140,6 +1279,8 @@ object WatchHubEngine {
             }
 
             WatchMode.WATCHFACE_GAME -> getWatchfaceGameDisplay()
+
+            WatchMode.CALENDAR_NOTES -> getCalendarNotesDisplay()
         }
     }
 
@@ -1560,6 +1701,7 @@ object WatchHubEngine {
         if (tickCounter == 0) {
             checkLocalReminders()
             checkTimetableDue()
+            checkCalendarReminders()
         }
         if (changed) notifyChanged()
     }
@@ -2122,15 +2264,86 @@ object WatchHubEngine {
         } catch (_: Exception) {}
     }
 
+    fun setGoogleMapsLiveSync(enabled: Boolean) {
+        gmapsLiveSyncEnabled = enabled
+        if (!enabled) onGoogleMapsNavigationStopped()
+        prefs?.edit()?.putBoolean("gmaps_live_sync", enabled)?.apply()
+        addLog("Dong bo Google Maps truc tiep: ${if (enabled) "BAT" else "TAT"}")
+        notifyChanged()
+    }
+
+    /**
+     * Receives live turn-by-turn navigation updates parsed from Google Maps' ongoing notification.
+     * Smart anti-spam: pushes to watch via ntfy immediately when the turn instruction changes,
+     * or refreshes every 15s while moving.
+     */
+    fun onGoogleMapsNotificationUpdate(
+        primary: String,
+        detail: String,
+        etaSub: String,
+        nowMs: Long = System.currentTimeMillis()
+    ) {
+        if (!gmapsLiveSyncEnabled || primary.isBlank()) return
+        val unchanged = gmapsLiveActive &&
+            primary == gmapsLivePrimary &&
+            etaSub == gmapsLiveEta
+        gmapsLiveActive = true
+        gmapsLivePrimary = primary
+        gmapsLiveDetail = detail
+        gmapsLiveEta = etaSub
+        gmapsLiveUpdatedAtMs = nowMs
+        navStatus = "🟢 Đồng bộ trực tiếp Google Maps${if (etaSub.isNotBlank()) " • $etaSub" else ""}"
+
+        val normalizedKey = detail.replace(Regex("\\d+([.,]\\d+)?\\s*(m|km|ft|mi)"), "#").trim()
+        val turnChanged = normalizedKey != gmapsLastAlertText
+        val cooldownElapsed = (nowMs - gmapsLastAlertAtMs) >= 15_000L
+
+        if (turnChanged || cooldownElapsed) {
+            gmapsLastAlertText = normalizedKey
+            gmapsLastAlertAtMs = nowMs
+            val body = if (etaSub.isNotBlank()) "$primary\n⏱ $etaSub" else primary
+            pushWatchAlert(
+                "🧭 Google Maps",
+                body,
+                if (turnChanged) "high" else "default",
+                "compass"
+            )
+            addLog("GMaps Live: $primary${if (etaSub.isNotBlank()) " ($etaSub)" else ""}")
+        }
+        if (!unchanged) notifyChanged()
+    }
+
+    fun onGoogleMapsNavigationStopped() {
+        if (!gmapsLiveActive) return
+        gmapsLiveActive = false
+        gmapsLivePrimary = ""
+        gmapsLiveDetail = ""
+        gmapsLiveEta = ""
+        gmapsLastAlertText = ""
+        if (!navActive) {
+            navStatus = "Google Maps đã kết thúc dẫn đường"
+        }
+        addLog("GMaps Live: da dung dan duong")
+        notifyChanged()
+    }
+
     fun stopNavigation() {
         navJob?.cancel()
         navJob = null
         navActive = false
+        gmapsLiveActive = false
         navStatus = "Đã dừng dẫn đường"
         notifyChanged()
     }
 
     private fun handleNavigation(btn: String) {
+        if (gmapsLiveActive && gmapsLivePrimary.isNotBlank()) {
+            if (btn == "center") {
+                val body = if (gmapsLiveEta.isNotBlank()) "$gmapsLivePrimary\n⏱ $gmapsLiveEta" else gmapsLivePrimary
+                pushWatchAlert("🧭 Google Maps Live", body, "high", "compass")
+            }
+            return
+        }
         if (navSteps.isEmpty()) return
         when (btn) {
             "prev" -> { navStepIdx = max(0, navStepIdx - 1); notifyChanged() }
@@ -2787,6 +3000,12 @@ Nếu không đọc được ảnh, trả về []."""
             addLog("CyberPet tien hoa -> $stageName (LV$wfPetLevel)")
         } else if (leveled) {
             wfPetLastMsg = "Lên cấp LV$wfPetLevel! (+15 Xu)"
+            pushWatchAlert(
+                "⭐ $wfPetName lên cấp LV$wfPetLevel!",
+                "${getPetStageName()} • +15 Xu • Tiếp tục bấm ⏮ Ăn / ⏯ Luyện để tiến hóa!",
+                "default",
+                "sparkles"
+            )
             addLog("CyberPet len cap LV$wfPetLevel")
         }
         return leveled
@@ -3000,12 +3219,602 @@ Nếu không đọc được ảnh, trả về []."""
             }
         } else {
             val stg = getPetStageName()
+            val xpTarget = getPetXpTarget().coerceAtLeast(1)
+            val xpPct = (wfPetXp * 100 / xpTarget).coerceIn(0, 100)
+            val filled = (xpPct * 6 / 100).coerceIn(0, 6)
+            val xpBar = "[" + "#".repeat(filled) + "-".repeat(6 - filled) + "]"
+            val recentAnim = (System.currentTimeMillis() - wfPetActionAtMs) < 3500L
+            val actPrefix = if (recentAnim) {
+                when (wfPetActionAnim) {
+                    "eat" -> "+AN "
+                    "play" -> "LUA! "
+                    "sleep" -> "Zzz "
+                    "pet" -> "<3 "
+                    "evolve" -> "EVOLVE! "
+                    else -> ""
+                }
+            } else ""
             WatchDisplay(
-                toWatchText("LV$wfPetLevel $stg | D:$wfPetHunger V:$wfPetHappy").take(54),
-                "<<An ||Choi >>Ngu (E:$wfPetEnergy%)",
-                "WF PET"
+                title = toWatchText("LV$wfPetLevel $stg $xpBar ${xpPct}%").take(54),
+                artist = toWatchText("${actPrefix}D:$wfPetHunger V:$wfPetHappy E:$wfPetEnergy | <<An ||Choi >>Ngu").take(54),
+                modeTag = "WF PET",
+                progressCurrentMs = wfPetXp.toLong() * 1000L,
+                progressTotalMs = xpTarget.toLong() * 1000L
             )
         }
+    }
+
+    // ------------------------------------------------------------------
+    // 18. Phone Calendar & Customizable Notes (Full Date & Time Display)
+    // ------------------------------------------------------------------
+    private fun vnDayShortFromCal(calDow: Int): String = when (calDow) {
+        java.util.Calendar.MONDAY -> "T2"
+        java.util.Calendar.TUESDAY -> "T3"
+        java.util.Calendar.WEDNESDAY -> "T4"
+        java.util.Calendar.THURSDAY -> "T5"
+        java.util.Calendar.FRIDAY -> "T6"
+        java.util.Calendar.SATURDAY -> "T7"
+        else -> "CN"
+    }
+
+    fun formatFullDateTime(ms: Long, includeYear: Boolean = calShowYear): String {
+        val cal = java.util.Calendar.getInstance().apply { timeInMillis = ms }
+        val dow = vnDayShortFromCal(cal.get(java.util.Calendar.DAY_OF_WEEK))
+        val dd = cal.get(java.util.Calendar.DAY_OF_MONTH)
+        val mm = cal.get(java.util.Calendar.MONTH) + 1
+        val yyyy = cal.get(java.util.Calendar.YEAR)
+        val hh = cal.get(java.util.Calendar.HOUR_OF_DAY)
+        val min = cal.get(java.util.Calendar.MINUTE)
+        val datePart = if (includeYear) {
+            String.format(Locale.US, "%s %02d/%02d/%04d", dow, dd, mm, yyyy)
+        } else {
+            String.format(Locale.US, "%s %02d/%02d", dow, dd, mm)
+        }
+        return String.format(Locale.US, "%s • %02d:%02d", datePart, hh, min)
+    }
+
+    fun formatCompactDateTime(ms: Long): String {
+        val cal = java.util.Calendar.getInstance().apply { timeInMillis = ms }
+        return String.format(
+            Locale.US,
+            "%02d/%02d %02d:%02d",
+            cal.get(java.util.Calendar.DAY_OF_MONTH),
+            cal.get(java.util.Calendar.MONTH) + 1,
+            cal.get(java.util.Calendar.HOUR_OF_DAY),
+            cal.get(java.util.Calendar.MINUTE)
+        )
+    }
+
+    fun formatEventDateTimeRange(
+        startMs: Long,
+        endMs: Long,
+        allDay: Boolean,
+        showEndTime: Boolean = calShowEndTime,
+        includeYear: Boolean = calShowYear
+    ): String {
+        val startCal = java.util.Calendar.getInstance().apply { timeInMillis = startMs }
+        val dow = vnDayShortFromCal(startCal.get(java.util.Calendar.DAY_OF_WEEK))
+        val dd = startCal.get(java.util.Calendar.DAY_OF_MONTH)
+        val mm = startCal.get(java.util.Calendar.MONTH) + 1
+        val yyyy = startCal.get(java.util.Calendar.YEAR)
+        val dateStr = if (includeYear) {
+            String.format(Locale.US, "%s %02d/%02d/%04d", dow, dd, mm, yyyy)
+        } else {
+            String.format(Locale.US, "%s %02d/%02d", dow, dd, mm)
+        }
+        if (allDay) return "$dateStr • Cả ngày"
+
+        val startTime = String.format(
+            Locale.US,
+            "%02d:%02d",
+            startCal.get(java.util.Calendar.HOUR_OF_DAY),
+            startCal.get(java.util.Calendar.MINUTE)
+        )
+        if (!showEndTime || endMs <= startMs) return "$dateStr • $startTime"
+
+        val endCal = java.util.Calendar.getInstance().apply { timeInMillis = endMs }
+        val sameDay = startCal.get(java.util.Calendar.YEAR) == endCal.get(java.util.Calendar.YEAR) &&
+            startCal.get(java.util.Calendar.DAY_OF_YEAR) == endCal.get(java.util.Calendar.DAY_OF_YEAR)
+        val endTime = String.format(
+            Locale.US,
+            "%02d:%02d",
+            endCal.get(java.util.Calendar.HOUR_OF_DAY),
+            endCal.get(java.util.Calendar.MINUTE)
+        )
+        return if (sameDay) {
+            "$dateStr • $startTime–$endTime"
+        } else {
+            val endDow = vnDayShortFromCal(endCal.get(java.util.Calendar.DAY_OF_WEEK))
+            val endDate = String.format(
+                Locale.US,
+                "%s %02d/%02d",
+                endDow,
+                endCal.get(java.util.Calendar.DAY_OF_MONTH),
+                endCal.get(java.util.Calendar.MONTH) + 1
+            )
+            "$dateStr $startTime → $endDate $endTime"
+        }
+    }
+
+    /**
+     * Parses user-entered Vietnamese date/time strings for notes:
+     * - "25/12/2026 14:30"
+     * - "25/12 14:30"
+     * - "25/12/2026" or "25/12" (defaults to 09:00)
+     * - "14:30" (defaults to today)
+     * Returns epoch millis or 0L if blank/invalid.
+     */
+    fun parseVietnameseDateTime(input: String, nowMs: Long = System.currentTimeMillis()): Long {
+        val raw = input.trim()
+        if (raw.isBlank()) return 0L
+        val cal = java.util.Calendar.getInstance().apply {
+            timeInMillis = nowMs
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        val full = Regex("^(\\d{1,2})/(\\d{1,2})(?:/(\\d{4}))?\\s+(\\d{1,2}):(\\d{2})$").find(raw)
+        if (full != null) {
+            val d = full.groupValues[1].toIntOrNull() ?: return 0L
+            val mo = full.groupValues[2].toIntOrNull() ?: return 0L
+            val y = full.groupValues[3].toIntOrNull() ?: cal.get(java.util.Calendar.YEAR)
+            val h = full.groupValues[4].toIntOrNull() ?: return 0L
+            val m = full.groupValues[5].toIntOrNull() ?: return 0L
+            if (d !in 1..31 || mo !in 1..12 || h !in 0..23 || m !in 0..59) return 0L
+            cal.set(y, mo - 1, d, h, m, 0)
+            return cal.timeInMillis
+        }
+        val dateOnly = Regex("^(\\d{1,2})/(\\d{1,2})(?:/(\\d{4}))?$").find(raw)
+        if (dateOnly != null) {
+            val d = dateOnly.groupValues[1].toIntOrNull() ?: return 0L
+            val mo = dateOnly.groupValues[2].toIntOrNull() ?: return 0L
+            val y = dateOnly.groupValues[3].toIntOrNull() ?: cal.get(java.util.Calendar.YEAR)
+            if (d !in 1..31 || mo !in 1..12) return 0L
+            cal.set(y, mo - 1, d, 9, 0, 0)
+            return cal.timeInMillis
+        }
+        val timeOnly = Regex("^(\\d{1,2}):(\\d{2})$").find(raw)
+        if (timeOnly != null) {
+            val h = timeOnly.groupValues[1].toIntOrNull() ?: return 0L
+            val m = timeOnly.groupValues[2].toIntOrNull() ?: return 0L
+            if (h !in 0..23 || m !in 0..59) return 0L
+            cal.set(java.util.Calendar.HOUR_OF_DAY, h)
+            cal.set(java.util.Calendar.MINUTE, m)
+            return cal.timeInMillis
+        }
+        return 0L
+    }
+
+    private fun loadCalendarNotes() {
+        val p = prefs ?: return
+        calSyncEnabled = p.getBoolean("cal_sync_en", true)
+        calDaysAhead = p.getInt("cal_days_ahead", 7).coerceIn(1, 60)
+        calRemindLeadMin = p.getInt("cal_remind_lead", 15).coerceIn(0, 120)
+        calNotesFilter = p.getString("cal_notes_filter", "all") ?: "all"
+        calShowEndTime = p.getBoolean("cal_show_end", true)
+        calShowYear = p.getBoolean("cal_show_year", false)
+        calAutoPushSharedNote = p.getBoolean("cal_auto_push_shared", true)
+        calNotesFolderUri = p.getString("cal_notes_folder_uri", "") ?: ""
+        calLastSyncMs = p.getLong("cal_last_sync_ms", 0L)
+
+        calSelectedIds.clear()
+        val idsRaw = p.getString("cal_selected_ids", "") ?: ""
+        idsRaw.split(",").mapNotNull { it.trim().toLongOrNull() }.forEach { calSelectedIds.add(it) }
+
+        syncedCalendarEvents.clear()
+        val evRaw = p.getString("cal_events_json", null)
+        if (!evRaw.isNullOrBlank()) {
+            try {
+                val arr = JSONArray(evRaw)
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    syncedCalendarEvents.add(
+                        SyncedCalendarEvent(
+                            id = o.optString("id"),
+                            calendarId = o.optLong("calId"),
+                            calendarName = o.optString("calName", "Lịch máy"),
+                            title = o.optString("title"),
+                            startMs = o.optLong("startMs"),
+                            endMs = o.optLong("endMs"),
+                            allDay = o.optBoolean("allDay", false),
+                            location = o.optString("loc", ""),
+                            description = o.optString("desc", ""),
+                            lastAlertedKey = o.optString("alerted", "")
+                        )
+                    )
+                }
+            } catch (_: Exception) {}
+        }
+
+        hubNotes.clear()
+        val notesRaw = p.getString("hub_notes_json", null)
+        if (!notesRaw.isNullOrBlank()) {
+            try {
+                val arr = JSONArray(notesRaw)
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    hubNotes.add(
+                        HubNoteItem(
+                            id = o.optString("id"),
+                            title = o.optString("title"),
+                            content = o.optString("content"),
+                            category = o.optString("cat", "Chung"),
+                            pinned = o.optBoolean("pinned", false),
+                            done = o.optBoolean("done", false),
+                            createdAtMs = o.optLong("createdAt", System.currentTimeMillis()),
+                            updatedAtMs = o.optLong("updatedAt", System.currentTimeMillis()),
+                            dueAtMs = o.optLong("dueAt", 0L),
+                            source = o.optString("src", "hub")
+                        )
+                    )
+                }
+            } catch (_: Exception) {}
+        }
+    }
+
+    private fun saveCalendarNotes() {
+        val evArr = JSONArray()
+        syncedCalendarEvents.toList().forEach { e ->
+            evArr.put(
+                JSONObject()
+                    .put("id", e.id)
+                    .put("calId", e.calendarId)
+                    .put("calName", e.calendarName)
+                    .put("title", e.title)
+                    .put("startMs", e.startMs)
+                    .put("endMs", e.endMs)
+                    .put("allDay", e.allDay)
+                    .put("loc", e.location)
+                    .put("desc", e.description)
+                    .put("alerted", e.lastAlertedKey)
+            )
+        }
+        val notesArr = JSONArray()
+        hubNotes.toList().forEach { n ->
+            notesArr.put(
+                JSONObject()
+                    .put("id", n.id)
+                    .put("title", n.title)
+                    .put("content", n.content)
+                    .put("cat", n.category)
+                    .put("pinned", n.pinned)
+                    .put("done", n.done)
+                    .put("createdAt", n.createdAtMs)
+                    .put("updatedAt", n.updatedAtMs)
+                    .put("dueAt", n.dueAtMs)
+                    .put("src", n.source)
+            )
+        }
+        prefs?.edit()
+            ?.putBoolean("cal_sync_en", calSyncEnabled)
+            ?.putInt("cal_days_ahead", calDaysAhead)
+            ?.putInt("cal_remind_lead", calRemindLeadMin)
+            ?.putString("cal_selected_ids", calSelectedIds.joinToString(","))
+            ?.putString("cal_notes_filter", calNotesFilter)
+            ?.putBoolean("cal_show_end", calShowEndTime)
+            ?.putBoolean("cal_show_year", calShowYear)
+            ?.putBoolean("cal_auto_push_shared", calAutoPushSharedNote)
+            ?.putString("cal_notes_folder_uri", calNotesFolderUri)
+            ?.putLong("cal_last_sync_ms", calLastSyncMs)
+            ?.putString("cal_events_json", evArr.toString())
+            ?.putString("hub_notes_json", notesArr.toString())
+            ?.apply()
+    }
+
+    fun saveCalendarNotesPrefs(
+        syncEnabled: Boolean = calSyncEnabled,
+        daysAhead: Int = calDaysAhead,
+        remindLeadMin: Int = calRemindLeadMin,
+        selectedIds: Set<Long> = calSelectedIds,
+        filter: String = calNotesFilter,
+        showEndTime: Boolean = calShowEndTime,
+        showYear: Boolean = calShowYear,
+        autoPushShared: Boolean = calAutoPushSharedNote,
+        folderUri: String = calNotesFolderUri
+    ) {
+        calSyncEnabled = syncEnabled
+        calDaysAhead = daysAhead.coerceIn(1, 60)
+        calRemindLeadMin = remindLeadMin.coerceIn(0, 120)
+        if (selectedIds !== calSelectedIds) {
+            calSelectedIds.clear()
+            calSelectedIds.addAll(selectedIds)
+        }
+        calNotesFilter = filter
+        calShowEndTime = showEndTime
+        calShowYear = showYear
+        calAutoPushSharedNote = autoPushShared
+        calNotesFolderUri = folderUri
+        calNotesIdx = 0
+        saveCalendarNotes()
+        notifyChanged()
+    }
+
+    fun updateSyncedCalendarEvents(events: List<SyncedCalendarEvent>, syncedAtMs: Long = System.currentTimeMillis()) {
+        val prevAlerted = syncedCalendarEvents.associate { it.id to it.lastAlertedKey }
+        syncedCalendarEvents.clear()
+        events.sortedBy { it.startMs }.forEach { e ->
+            e.lastAlertedKey = prevAlerted[e.id] ?: e.lastAlertedKey
+            syncedCalendarEvents.add(e)
+        }
+        calLastSyncMs = syncedAtMs
+        saveCalendarNotes()
+        addLog("Dong bo lich may: ${syncedCalendarEvents.size} su kien ($calDaysAhead ngay)")
+        notifyChanged()
+    }
+
+    fun mergeFolderNotes(folderNotes: List<HubNoteItem>) {
+        val existingPinDone = hubNotes.filter { it.source == "folder" }.associate { it.id to (it.pinned to it.done) }
+        hubNotes.removeAll { it.source == "folder" }
+        folderNotes.forEach { n ->
+            val prev = existingPinDone[n.id]
+            if (prev != null) {
+                n.pinned = prev.first
+                if (prev.second) n.done = true
+            }
+            hubNotes.add(n)
+        }
+        sortNotesInPlace()
+        saveCalendarNotes()
+        addLog("Dong bo thu muc ghi chu: ${folderNotes.size} file")
+        notifyChanged()
+    }
+
+    fun addOrUpdateNote(
+        title: String,
+        content: String,
+        category: String = "Chung",
+        pinned: Boolean = false,
+        dueAtMs: Long = 0L,
+        source: String = "hub",
+        editId: String? = null,
+        nowMs: Long = System.currentTimeMillis()
+    ): HubNoteItem {
+        val cleanTitle = title.trim().ifBlank { content.trim().lines().firstOrNull()?.take(48) ?: "Ghi chú" }.take(64)
+        val cleanContent = content.trim().take(500)
+        val cleanCat = category.trim().ifBlank { "Chung" }.take(20)
+        val existing = editId?.let { id -> hubNotes.find { it.id == id } }
+        val note = if (existing != null) {
+            existing.title = cleanTitle
+            existing.content = cleanContent
+            existing.category = cleanCat
+            existing.pinned = pinned
+            existing.dueAtMs = dueAtMs
+            existing.updatedAtMs = nowMs
+            existing
+        } else {
+            HubNoteItem(
+                id = "note_${nowMs}_${Random.nextInt(100, 999)}",
+                title = cleanTitle,
+                content = cleanContent,
+                category = cleanCat,
+                pinned = pinned,
+                done = false,
+                createdAtMs = nowMs,
+                updatedAtMs = nowMs,
+                dueAtMs = dueAtMs,
+                source = source
+            ).also { hubNotes.add(0, it) }
+        }
+        sortNotesInPlace()
+        saveCalendarNotes()
+        notifyChanged()
+        return note
+    }
+
+    fun importSharedNote(title: String, content: String, source: String = "share", nowMs: Long = System.currentTimeMillis()): HubNoteItem {
+        val note = addOrUpdateNote(
+            title = title,
+            content = content,
+            category = "Chia sẻ",
+            pinned = true,
+            dueAtMs = 0L,
+            source = source,
+            nowMs = nowMs
+        )
+        addLog("Nhan ghi chu chia se: ${note.title}")
+        if (calAutoPushSharedNote) {
+            val dt = formatFullDateTime(note.updatedAtMs)
+            pushWatchAlert(
+                "📝 ${note.title}",
+                "🕒 $dt\n${note.content.ifBlank { note.title }}",
+                "high",
+                "memo"
+            )
+        }
+        return note
+    }
+
+    fun toggleNotePin(id: String) {
+        val n = hubNotes.find { it.id == id } ?: return
+        n.pinned = !n.pinned
+        n.updatedAtMs = System.currentTimeMillis()
+        sortNotesInPlace()
+        saveCalendarNotes()
+        notifyChanged()
+    }
+
+    fun toggleNoteDone(id: String) {
+        val n = hubNotes.find { it.id == id } ?: return
+        n.done = !n.done
+        n.updatedAtMs = System.currentTimeMillis()
+        sortNotesInPlace()
+        saveCalendarNotes()
+        notifyChanged()
+    }
+
+    fun deleteNote(id: String) {
+        hubNotes.removeAll { it.id == id }
+        saveCalendarNotes()
+        notifyChanged()
+    }
+
+    private fun sortNotesInPlace() {
+        hubNotes.sortWith(
+            compareBy<HubNoteItem> { it.done }
+                .thenByDescending { it.pinned }
+                .thenBy { if (it.dueAtMs > 0L) it.dueAtMs else Long.MAX_VALUE }
+                .thenByDescending { it.updatedAtMs }
+        )
+    }
+
+    fun getCombinedAgendaItems(): List<AgendaDisplayItem> {
+        val out = mutableListOf<AgendaDisplayItem>()
+        if (calNotesFilter == "all" || calNotesFilter == "calendar") {
+            syncedCalendarEvents.toList().forEach { ev ->
+                val range = formatEventDateTimeRange(ev.startMs, ev.endMs, ev.allDay)
+                val compact = if (ev.allDay) {
+                    val cal = java.util.Calendar.getInstance().apply { timeInMillis = ev.startMs }
+                    String.format(Locale.US, "%02d/%02d CaNgay", cal.get(java.util.Calendar.DAY_OF_MONTH), cal.get(java.util.Calendar.MONTH) + 1)
+                } else {
+                    formatCompactDateTime(ev.startMs)
+                }
+                val details = buildString {
+                    if (ev.location.isNotBlank()) append("📍 ${ev.location}")
+                    if (ev.description.isNotBlank()) {
+                        if (isNotEmpty()) append("\n")
+                        append(ev.description)
+                    }
+                    if (isEmpty()) append("Lịch: ${ev.calendarName}")
+                }
+                out.add(
+                    AgendaDisplayItem(
+                        isEvent = true,
+                        id = ev.id,
+                        headerDateTime = range,
+                        compactDateTime = compact,
+                        title = ev.title,
+                        body = details,
+                        badge = ev.calendarName
+                    )
+                )
+            }
+        }
+        if (calNotesFilter == "all" || calNotesFilter == "notes" || calNotesFilter == "pinned") {
+            hubNotes.toList()
+                .filter { calNotesFilter != "pinned" || it.pinned }
+                .forEach { n ->
+                    val headerDt = if (n.dueAtMs > 0L) {
+                        "Hạn: ${formatFullDateTime(n.dueAtMs)}"
+                    } else {
+                        "Lưu: ${formatFullDateTime(n.updatedAtMs)}"
+                    }
+                    val compactDt = if (n.dueAtMs > 0L) formatCompactDateTime(n.dueAtMs) else formatCompactDateTime(n.updatedAtMs)
+                    out.add(
+                        AgendaDisplayItem(
+                            isEvent = false,
+                            id = n.id,
+                            headerDateTime = headerDt,
+                            compactDateTime = compactDt,
+                            title = if (n.done) "✓ ${n.title}" else n.title,
+                            body = n.content.ifBlank { n.title },
+                            badge = n.category,
+                            done = n.done,
+                            pinned = n.pinned
+                        )
+                    )
+                }
+        }
+        return out
+    }
+
+    fun pushAgendaItemToWatch(item: AgendaDisplayItem) {
+        val icon = if (item.isEvent) "📅" else "📝"
+        val tag = if (item.isEvent) "calendar" else "memo"
+        pushWatchAlert(
+            "$icon ${item.title}",
+            "🕒 ${item.headerDateTime} (${item.badge})\n${item.body}",
+            "high",
+            tag
+        )
+        addLog("Day len dong ho: ${item.compactDateTime} ${item.title}")
+    }
+
+    private fun handleCalendarNotes(btn: String) {
+        val items = getCombinedAgendaItems()
+        if (items.isEmpty()) {
+            pushWatchAlert("📅 Lịch & Ghi chú trống", "Mở Redmi Watch Hub để đồng bộ Lịch điện thoại hoặc thêm Ghi chú.", "default", "calendar")
+            return
+        }
+        calNotesIdx = calNotesIdx.coerceIn(0, items.lastIndex)
+        when (btn) {
+            "prev" -> {
+                calNotesIdx = (calNotesIdx - 1 + items.size) % items.size
+                notifyChanged()
+            }
+            "next" -> {
+                calNotesIdx = (calNotesIdx + 1) % items.size
+                notifyChanged()
+            }
+            "center" -> {
+                pushAgendaItemToWatch(items[calNotesIdx])
+                notifyChanged()
+            }
+        }
+    }
+
+    private fun getCalendarNotesDisplay(): WatchDisplay {
+        val items = getCombinedAgendaItems()
+        if (items.isEmpty()) {
+            return WatchDisplay(
+                "Chua co Lich / Ghi chu",
+                "Mo app bam Dong bo Lich may",
+                "LICH & NOTE"
+            )
+        }
+        val idx = calNotesIdx.coerceIn(0, items.lastIndex)
+        val item = items[idx]
+        val prefix = if (item.isEvent) "L" else "N"
+        return WatchDisplay(
+            toWatchText("[$prefix ${idx + 1}/${items.size}] ${item.compactDateTime} ${item.title}").take(54),
+            toWatchText("${item.headerDateTime} | ||DocNtfy").take(54),
+            if (item.isEvent) "LICH MAY" else "GHI CHU"
+        )
+    }
+
+    fun checkCalendarReminders(nowMs: Long = System.currentTimeMillis()): Int {
+        if (!calSyncEnabled || calRemindLeadMin <= 0) return 0
+        val leadMs = calRemindLeadMin * 60_000L
+        var fired = 0
+        var dirty = false
+        for (ev in syncedCalendarEvents.toList()) {
+            if (ev.allDay) continue
+            val delta = ev.startMs - nowMs
+            val key = "${ev.id}_${ev.startMs}"
+            if (delta in 0L..leadMs && ev.lastAlertedKey != key && alertedCalendarKeys.add(key)) {
+                ev.lastAlertedKey = key
+                dirty = true
+                fired++
+                val minsLeft = max(1, (delta / 60_000L).toInt())
+                val range = formatEventDateTimeRange(ev.startMs, ev.endMs, ev.allDay)
+                val locTxt = if (ev.location.isNotBlank()) "\n📍 ${ev.location}" else ""
+                pushWatchAlert(
+                    "📅 Còn ${minsLeft}p: ${ev.title}",
+                    "🕒 $range (${ev.calendarName})$locTxt",
+                    "high",
+                    "calendar"
+                )
+                addLog("Nhac lich ($minsLeft phut): ${ev.title} [$range]")
+            }
+        }
+        // Also check Notes that have a specific dueAtMs date & time!
+        for (n in hubNotes.toList()) {
+            if (n.done || n.dueAtMs <= 0L) continue
+            val delta = n.dueAtMs - nowMs
+            val key = "note_${n.id}_${n.dueAtMs}"
+            if (delta in 0L..leadMs && alertedCalendarKeys.add(key)) {
+                fired++
+                val minsLeft = max(1, (delta / 60_000L).toInt())
+                val dt = formatFullDateTime(n.dueAtMs)
+                pushWatchAlert(
+                    "📝 Nhắc ghi chú (${minsLeft}p): ${n.title}",
+                    "🕒 Hạn: $dt\n${n.content.ifBlank { n.title }}",
+                    "high",
+                    "memo"
+                )
+                addLog("Nhac ghi chu: ${n.title} [$dt]")
+            }
+        }
+        if (dirty) saveCalendarNotes()
+        return fired
     }
 
     // ------------------------------------------------------------------

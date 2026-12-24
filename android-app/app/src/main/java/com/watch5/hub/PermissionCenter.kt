@@ -38,6 +38,7 @@ object PermissionCenter {
     enum class ItemId {
         POST_NOTIFICATIONS,
         LOCATION,
+        CALENDAR,
         NOTIFICATION_LISTENER,
         BATTERY_OPTIMIZATION,
         NTFY_APP,
@@ -77,6 +78,14 @@ object PermissionCenter {
                 "Cho chế độ tốc độ GPS và chỉ đường Maps tính khoảng cách còn lại.",
                 if (hasLocation(context)) State.GRANTED else State.MISSING,
                 isRuntime = true
+            ),
+            ItemStatus(
+                ItemId.CALENDAR,
+                "Đọc Lịch điện thoại (Tùy chọn)",
+                "Đồng bộ trực tiếp Google Calendar / Lịch Xiaomi vào Hub với đầy đủ ngày giờ & tự nhắc qua ntfy.",
+                if (hasCalendar(context)) State.GRANTED else State.MISSING,
+                isRuntime = true,
+                required = false
             ),
             ItemStatus(
                 ItemId.NOTIFICATION_LISTENER,
@@ -159,6 +168,11 @@ object PermissionCenter {
                 context, Manifest.permission.ACCESS_COARSE_LOCATION
             ) == PackageManager.PERMISSION_GRANTED
 
+    fun hasCalendar(context: Context): Boolean =
+        ContextCompat.checkSelfPermission(
+            context, Manifest.permission.READ_CALENDAR
+        ) == PackageManager.PERMISSION_GRANTED
+
     fun hasNotificationListener(context: Context): Boolean =
         NotificationManagerCompat.getEnabledListenerPackages(context)
             .contains(context.packageName)
@@ -214,7 +228,7 @@ object PermissionCenter {
     fun openSettingsFor(activity: Activity, id: ItemId) {
         when (id) {
             ItemId.POST_NOTIFICATIONS -> openAppNotificationSettings(activity, activity.packageName)
-            ItemId.LOCATION -> openAppDetails(activity, activity.packageName)
+            ItemId.LOCATION, ItemId.CALENDAR -> openAppDetails(activity, activity.packageName)
             ItemId.NOTIFICATION_LISTENER -> openNotificationListenerSettings(activity)
             ItemId.BATTERY_OPTIMIZATION -> requestIgnoreBatteryOptimizations(activity)
             ItemId.NTFY_APP -> openNtfySetup(activity)

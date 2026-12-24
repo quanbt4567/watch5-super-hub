@@ -105,6 +105,9 @@ class WatchfaceGameTest {
         val disp = WatchHubEngine.getDisplay()
         assertEquals("WF PET", disp.modeTag)
         assertTrue(disp.title.contains("LV2"))
+        assertTrue(disp.title.contains("["))
+        assertEquals(WatchHubEngine.wfPetXp.toLong() * 1000L, disp.progressCurrentMs)
+        assertEquals(WatchHubEngine.getPetXpTarget().toLong() * 1000L, disp.progressTotalMs)
     }
 
     @Test
