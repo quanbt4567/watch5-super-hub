@@ -2434,38 +2434,56 @@ Nếu không đọc được ảnh, trả về []."""
                     JSONObject().put("inlineData", JSONObject().put("mimeType", "image/jpeg").put("data", imageBase64))
                         .put("text", prompt)
                 ))))
-                val model = geminiModel.ifBlank { "gemini-helium" }
-                val url = "https://generativelanguage.googleapis.com/v1beta/models/${URLEncoder.encode(model, "UTF-8")}:generateContent?key=${URLEncoder.encode(key, "UTF-8")}"
-                val res = httpPostJson(url, payload, readTimeoutMs = 30_000)
-                val txt = res?.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")?.optJSONObject(0)?.optString("text")
-                if (txt.isNullOrBlank()) {
-                    val apiErr = res?.optJSONObject("error")?.optString("message") ?: ""
-                    if (apiErr.contains("image input", ignoreCase = true) || apiErr.contains("does not support", ignoreCase = true)) {
-                        onResult(null, "Model \"$model\" không hỗ trợ đọc ảnh — hãy đổi sang gemini-2.0-flash trong Cài đặt để phân tích ảnh thời khóa biểu.")
+                val primary = geminiModel.ifBlank { "gemini-helium" }
+                // Vision-capable fallbacks: gemini-helium and most flash models
+                // don't accept image input, so try known vision models first.
+                val candidates = linkedSetOf("gemini-2.0-flash", "gemini-2.5-flash", "gemini-nano-banana-3", primary)
+                var lastErr: String? = null
+                var success = false
+                for (model in candidates) {
+                    val url = "https://generativelanguage.googleapis.com/v1beta/models/${URLEncoder.encode(model, "UTF-8")}:generateContent?key=${URLEncoder.encode(key, "UTF-8")}"
+                    val res = httpPostJson(url, payload, readTimeoutMs = 30_000)
+                    val txt = res?.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")?.optJSONObject(0)?.optString("text")
+                    if (!txt.isNullOrBlank()) {
+                        val jsonStr = txt.replace(Regex("```json|```"), "").trim()
+                        try {
+                            val arr = JSONArray(jsonStr)
+                            val entries = mutableListOf<TimetableEntry>()
+                            for (i in 0 until arr.length()) {
+                                val o = arr.getJSONObject(i)
+                                entries.add(TimetableEntry(
+                                    id = "ai_${System.currentTimeMillis()}_$i",
+                                    dayOfWeek = o.optInt("dow", 2).coerceIn(2, 8),
+                                    hour = o.optInt("h", 7).coerceIn(0, 23),
+                                    minute = o.optInt("m", 0).coerceIn(0, 59),
+                                    subject = o.optString("subject", "").take(48),
+                                    room = o.optString("room", "").take(28),
+                                    leadMinutes = 10
+                                ))
+                            }
+                            if (entries.isEmpty()) {
+                                onResult(null, "Không đọc được môn học nào từ ảnh — thử ảnh rõ hơn.")
+                            } else {
+                                onResult(entries, null)
+                            }
+                            success = true
+                            break
+                        } catch (_: Exception) {
+                            // Model returned non-JSON (e.g. "ERROR: Cannot read image") — try next
+                            lastErr = txt.take(120)
+                            continue
+                        }
                     } else {
-                        onResult(null, "AI không phản hồi — thử lại.")
+                        val apiErr = res?.optJSONObject("error")?.optString("message") ?: ""
+                        if (apiErr.contains("image input", ignoreCase = true) || apiErr.contains("does not support", ignoreCase = true)) {
+                            lastErr = "Model \"$model\" không hỗ trợ đọc ảnh"
+                            continue
+                        }
+                        if (apiErr.isNotBlank()) lastErr = apiErr.take(120)
                     }
-                    return@launch
                 }
-                val jsonStr = txt.replace(Regex("```json|```"), "").trim()
-                val arr = JSONArray(jsonStr)
-                val entries = mutableListOf<TimetableEntry>()
-                for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i)
-                    entries.add(TimetableEntry(
-                        id = "ai_${System.currentTimeMillis()}_$i",
-                        dayOfWeek = o.optInt("dow", 2).coerceIn(2, 8),
-                        hour = o.optInt("h", 7).coerceIn(0, 23),
-                        minute = o.optInt("m", 0).coerceIn(0, 59),
-                        subject = o.optString("subject", "").take(48),
-                        room = o.optString("room", "").take(28),
-                        leadMinutes = 10
-                    ))
-                }
-                if (entries.isEmpty()) {
-                    onResult(null, "Không đọc được môn học nào từ ảnh — thử ảnh rõ hơn.")
-                } else {
-                    onResult(entries, null)
+                if (!success) {
+                    onResult(null, lastErr ?: "Không có model nào đọc được ảnh — hãy kiểm tra API Key.")
                 }
             } catch (e: Exception) {
                 onResult(null, "Lỗi phân tích: ${e.message}")

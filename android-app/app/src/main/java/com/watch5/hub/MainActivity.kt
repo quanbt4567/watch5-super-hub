@@ -42,6 +42,7 @@ class MainActivity : AppCompatActivity() {
     private var downloadDialog: AlertDialog? = null
     private var downloadDialogBar: ProgressBar? = null
     private var downloadDialogText: TextView? = null
+    private var pendingStartAfterListenerGrant = false
 
     private data class AppTileMeta(
         val mode: WatchMode,
@@ -305,6 +306,12 @@ class MainActivity : AppCompatActivity() {
             if (WatchHubEngine.isServiceRunning) {
                 stopService(Intent(this, Watch5BridgeService::class.java))
             } else {
+                // Kiểm tra Notification Listener trước khi bắt đầu service (cần cho nhạc passthrough)
+                if (!isNotificationListenerEnabled()) {
+                    Toast.makeText(this, "Cần bật Lắng nghe thông báo để nhạc hiện lên đồng hồ. Đang mở Cài đặt...", Toast.LENGTH_LONG).show()
+                    openNotificationListenerSettings()
+                    return@OnClickListener
+                }
                 val i = Intent(this, Watch5BridgeService::class.java).apply { action = Watch5BridgeService.ACTION_START }
                 ContextCompat.startForegroundService(this, i)
             }
@@ -478,15 +485,25 @@ class MainActivity : AppCompatActivity() {
         if (perms.isNotEmpty()) {
             multiPermLauncher.launch(perms.toTypedArray())
         }
+    }
 
-        // Notification listener access (music passthrough) — needs system settings page
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR2) {
-            val enabled = android.provider.Settings.Secure.getString(
+    private fun isNotificationListenerEnabled(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR2) {
+            android.provider.Settings.Secure.getString(
                 contentResolver, "enabled_notification_listeners"
             )?.contains(packageName) == true
-            if (!enabled) {
-                Toast.makeText(this, "Cần cấp quyền Lắng nghe thông báo (Setting > Ứng dụng > Đặc biệt > Truy cập thông báo) để bản nhạc hiện lên đồng hồ", Toast.LENGTH_LONG).show()
-            }
+        } else false
+    }
+
+    private fun openNotificationListenerSettings() {
+        pendingStartAfterListenerGrant = true
+        try {
+            startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
+        } catch (_: Exception) {
+            // Fallback: mở trang thông báo của app
+            startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+            })
         }
     }
 
@@ -508,6 +525,14 @@ class MainActivity : AppCompatActivity() {
             AppUpdater.launchApkInstaller(this, pending)
         }
         refreshUpdateUi()
+
+        // Nếu vừa quay lại từ Cài đặt Notification Listener và đã bật -> tự động start service
+        if (pendingStartAfterListenerGrant && isNotificationListenerEnabled()) {
+            pendingStartAfterListenerGrant = false
+            val i = Intent(this, Watch5BridgeService::class.java).apply { action = Watch5BridgeService.ACTION_START }
+            ContextCompat.startForegroundService(this, i)
+            Toast.makeText(this, "Đã bật Lắng nghe thông báo — kết nối thành công!", Toast.LENGTH_SHORT).show()
+        }
     }
 
     override fun onStop() {
@@ -1193,6 +1218,37 @@ class MainActivity : AppCompatActivity() {
                 WatchHubEngine.selectMode(WatchMode.NAVIGATION, announce = false)
                 WatchHubEngine.startNavigation(input.text.toString(), this)
             }
+            .setNeutralButton("📋 Copy từ Google Maps / Clipboard") { _, _ ->
+                Thread {
+                    try {
+                        val clip = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        val clipText = clip?.primaryClip?.getItemAt(0)?.text?.toString() ?: ""
+                        runOnUiThread {
+                            if (clipText.isBlank()) {
+                                Toast.makeText(this, "Không tìm thấy địa chỉ nào trong Clipboard!", Toast.LENGTH_LONG).show()
+                                AlertDialog.Builder(this)
+                                    .setTitle("Không có dữ liệu trong Clipboard")
+                                    .setMessage("Hãy mở Google Maps hoặc Maps trên điện thoại, chọn điểm đến và bấm \"Chia sẻ\" -> \"Sao chép địa chỉ\" (Copy address) rồi quay lại app này bấm nút \"Tải & Cài\" này nhé!")
+                                    .show()
+                            } else {
+                                input.setText(clipText)
+                                Toast.makeText(this, "Đã nạp địa chỉ từ Clipboard: $clipText", Toast.LENGTH_SHORT).show()
+                                // Start navigation immediately
+                                if (!WatchHubEngine.isServiceRunning) {
+                                    val i = Intent(this, Watch5BridgeService::class.java).apply { action = Watch5BridgeService.ACTION_START }
+                                    ContextCompat.startForegroundService(this, i)
+                                }
+                                WatchHubEngine.selectMode(WatchMode.NAVIGATION, announce = false)
+                                WatchHubEngine.startNavigation(clipText, this)
+                            }
+                        }
+                    } catch (e: Exception) {
+                        runOnUiThread {
+                            Toast.makeText(this, "Lỗi đọc Clipboard: ${e.message}", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }.start()
+            }
             .setNegativeButton("Hủy", null)
             .show()
     }
@@ -1630,18 +1686,20 @@ class MainActivity : AppCompatActivity() {
             val base64 = android.util.Base64.encodeToString(baos.toByteArray(), android.util.Base64.NO_WRAP)
             runOnUiThread {
                 WatchHubEngine.analyzeTimetableImage(base64) { entries, error ->
-                    if (error != null || entries.isNullOrEmpty()) {
-                        Toast.makeText(this, error ?: "Không đọc được môn học nào — thử ảnh rõ hơn.", Toast.LENGTH_LONG).show()
-                        return@analyzeTimetableImage
-                    }
-                    Toast.makeText(this, "AI tìm thấy ${entries.size} môn — đang render bảng TKB...", Toast.LENGTH_SHORT).show()
-                    val isLite = WatchHubEngine.watchModel == WatchDeviceModel.RW5L
-                    Thread {
-                        val rendered = Gen2WatchfaceStudio.renderTimetableWatchfaceBitmap(isLite, entries)
-                        runOnUiThread {
-                            showWatchfaceExportDialog(rendered, "MyTimetableAI", "TimetableAI_Watch5.bin", isLite)
+                    runOnUiThread {
+                        if (error != null || entries.isNullOrEmpty()) {
+                            Toast.makeText(this, error ?: "Không đọc được môn học nào — thử ảnh rõ hơn.", Toast.LENGTH_LONG).show()
+                            return@runOnUiThread
                         }
-                    }.start()
+                        Toast.makeText(this, "AI tìm thấy ${entries.size} môn — đang render bảng TKB...", Toast.LENGTH_SHORT).show()
+                        val isLite = WatchHubEngine.watchModel == WatchDeviceModel.RW5L
+                        Thread {
+                            val rendered = Gen2WatchfaceStudio.renderTimetableWatchfaceBitmap(isLite, entries)
+                            runOnUiThread {
+                                showWatchfaceExportDialog(rendered, "MyTimetableAI", "TimetableAI_Watch5.bin", isLite)
+                            }
+                        }.start()
+                    }
                 }
             }
         }.start()

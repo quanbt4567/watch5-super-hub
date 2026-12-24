@@ -1,6 +1,14 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+}
+
+// Load fixed release keystore credentials from android-app/keystore.properties
+val keystoreProps = Properties().apply {
+    val f = rootProject.file("keystore.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
 }
 
 android {
@@ -11,15 +19,23 @@ android {
         applicationId = "com.watch5.hub"
         minSdk = 26
         targetSdk = 35
-        versionCode = 17
-        versionName = "2.6.4"
+        versionCode = 18
+        versionName = "2.6.5"
+    }
+
+    signingConfigs {
+        create("release") {
+            storeFile = rootProject.file("keystore/release-key.jks")
+            storePassword = keystoreProps.getProperty("storePassword", "RedmiWatchHub2026")
+            keyAlias = keystoreProps.getProperty("keyAlias", "watch5hub")
+            keyPassword = keystoreProps.getProperty("keyPassword", "RedmiWatchHub2026")
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Ký bằng debug keystore — repo không chứa keystore release (cố ý)
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -46,4 +62,5 @@ dependencies {
     implementation("androidx.media:media:1.7.0")
     implementation("com.google.zxing:core:3.5.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    testImplementation("junit:junit:4.13.2")
 }
