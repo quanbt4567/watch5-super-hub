@@ -12,10 +12,14 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <!-- In-app OTA update from GitHub Releases -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Hộp thoại chạy nền không giới hạn pin một chạm (màn hình Cấp quyền đầy đủ) -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <!-- Android 11+ package visibility for direct 1-tap watchface handoff -->
     <queries>
         <package android:name="com.mc.xiaomi1" />
+        <package android:name="io.heckel.ntfy" />
+        <package android:name="com.xiaomi.wearable" />
         <package android:name="com.mc.miband1" />
         <package android:name="nodomain.freeyourgadget.gadgetbridge" />
         <package android:name="nodomain.freeyourgadget.gadgetbridge.nightly" />
@@ -43,6 +47,12 @@
         <activity
             android:name=".OnboardingActivity"
             android:exported="false"
+            android:theme="@style/Theme.Watch5Hub" />
+
+        <activity
+            android:name=".PermissionCenterActivity"
+            android:exported="false"
+            android:label="Cấp quyền đầy đủ"
             android:theme="@style/Theme.Watch5Hub" />
 
         <service
