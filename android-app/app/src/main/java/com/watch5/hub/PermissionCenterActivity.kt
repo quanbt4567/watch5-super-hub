@@ -13,6 +13,9 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 
 /**
  * Màn hình "Cấp quyền đầy đủ": checklist một chạm, không phải mò Cài đặt.
@@ -34,21 +37,31 @@ class PermissionCenterActivity : AppCompatActivity() {
 
     /** Đang trong lượt "cấp tất cả" dẫn qua từng quyền đặc biệt hay không. */
     private var walkMode = false
+    private var skipNextResumeAdvance = false
 
     private val runtimeLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) {
         render()
-        if (walkMode) openNextMissingSpecial()
+        if (walkMode) {
+            skipNextResumeAdvance = true
+            openNextMissingSpecial()
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.parseColor("#0C0C0E"))
             setPadding(dp(16), dp(20), dp(16), dp(16))
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            v.setPadding(dp(16), bars.top + dp(16), dp(16), bars.bottom + dp(16))
+            insets
         }
 
         root.addView(TextView(this).apply {
@@ -93,6 +106,10 @@ class PermissionCenterActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         render()
+        if (skipNextResumeAdvance) {
+            skipNextResumeAdvance = false
+            return
+        }
         if (walkMode) openNextMissingSpecial()
     }
 
@@ -108,11 +125,13 @@ class PermissionCenterActivity : AppCompatActivity() {
     private fun startGrantAll() {
         if (walkMode) {
             walkMode = false
+            lastOpenedId = null
             render()
             Toast.makeText(this, "Đã dừng dẫn cấp quyền", Toast.LENGTH_SHORT).show()
             return
         }
         walkMode = true
+        lastOpenedId = null
         val runtime = PermissionCenter.missingRuntimePermissions(this)
         if (runtime.isNotEmpty()) {
             runtimeLauncher.launch(runtime)
@@ -248,6 +267,20 @@ class PermissionCenterActivity : AppCompatActivity() {
                 text = "Mở cài đặt pin của ntfy"
                 setOnClickListener {
                     PermissionCenter.openNtfyBatterySettings(this@PermissionCenterActivity)
+                }
+            })
+        }
+
+        // Mi Fitness: cho phép người dùng đánh dấu đã bật chuyển tiếp ntfy để checklist đạt 100%.
+        if (item.id == PermissionCenter.ItemId.MI_FITNESS &&
+            item.state != PermissionCenter.State.NOT_INSTALLED
+        ) {
+            val confirmed = PermissionCenter.isMiFitnessConfirmed(this)
+            card.addView(Button(this).apply {
+                text = if (confirmed) "Đặt lại trạng thái Mi Fitness" else "Tôi đã bật ntfy trong Mi Fitness ✓"
+                setOnClickListener {
+                    PermissionCenter.setMiFitnessConfirmed(this@PermissionCenterActivity, !confirmed)
+                    render()
                 }
             })
         }

@@ -3,6 +3,8 @@ package com.watch5.hub
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -11,11 +13,14 @@ import android.os.Looper
 import android.provider.MediaStore
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
+import java.util.Locale
 import java.util.concurrent.Executors
 
 data class WatchfaceAsset(
@@ -27,6 +32,12 @@ data class WatchfaceAsset(
     val tagVersion: String,
     val modelId: String = "rw5a",
     val modelBadge: String = "Watch 5 Active • 320×385"
+)
+
+data class ApkCandidate(
+    val name: String,
+    val url: String,
+    val sizeBytes: Long
 )
 
 data class ReleaseInfo(
@@ -45,7 +56,7 @@ object AppUpdater {
     const val REPO_NAME = "watch5-super-hub"
     private const val LATEST_API = "https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/releases/latest"
 
-    private val io = Executors.newSingleThreadExecutor()
+    private val io = Executors.newFixedThreadPool(2)
     private val main = Handler(Looper.getMainLooper())
 
     @Volatile var autoCheckedThisSession: Boolean = false
@@ -55,18 +66,31 @@ object AppUpdater {
 
     fun getCurrentVersionName(context: Context): String {
         return try {
-            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                context.packageManager.getPackageInfo(
-                    context.packageName,
-                    android.content.pm.PackageManager.PackageInfoFlags.of(0)
-                )
-            } else {
-                @Suppress("DEPRECATION")
-                context.packageManager.getPackageInfo(context.packageName, 0)
-            }
-            info.versionName ?: "2.1.0"
+            getInstalledPackageInfo(context)?.versionName ?: "2.6.8"
         } catch (_: Exception) {
-            "2.1.0"
+            "2.6.8"
+        }
+    }
+
+    fun getCurrentVersionCode(context: Context): Long {
+        return try {
+            val info = getInstalledPackageInfo(context) ?: return 0L
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode
+            else @Suppress("DEPRECATION") info.versionCode.toLong()
+        } catch (_: Exception) {
+            0L
+        }
+    }
+
+    private fun getInstalledPackageInfo(context: Context, flags: Long = 0L): PackageInfo? {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.packageManager.getPackageInfo(
+                context.packageName,
+                PackageManager.PackageInfoFlags.of(flags)
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            context.packageManager.getPackageInfo(context.packageName, flags.toInt())
         }
     }
 
@@ -93,10 +117,108 @@ object AppUpdater {
         return !remoteHasPre && localHasPre
     }
 
+    /**
+     * Deterministically selects the best APK asset from a GitHub Release:
+     * 1. Prefer explicitly named release APK (e.g. RedmiWatchHub-vX.Y.Z-release.apk or app-release.apk)
+     * 2. Prefer RedmiWatchHub-*.apk (not debug)
+     * 3. Fallback to any .apk asset
+     */
+    fun selectBestApkAsset(candidates: List<ApkCandidate>): ApkCandidate? {
+        val valid = candidates.filter { it.name.endsWith(".apk", ignoreCase = true) && it.url.isNotBlank() }
+        if (valid.isEmpty()) return null
+        return valid.maxByOrNull { c ->
+            val n = c.name.lowercase(Locale.US)
+            var score = 0
+            if (n.contains("release")) score += 40
+            if (n.startsWith("redmiwatchhub")) score += 30
+            if (n.contains("debug")) score -= 25
+            if (n.contains("unsigned")) score -= 50
+            score
+        }
+    }
+
     fun formatSizeMb(bytes: Long): String {
         if (bytes <= 0L) return "N/A"
         val mb = bytes.toDouble() / (1024.0 * 1024.0)
-        return String.format(java.util.Locale.US, "%.1f MB", mb)
+        return String.format(Locale.US, "%.1f MB", mb)
+    }
+
+    fun formatSizeKb(bytes: Long): String {
+        if (bytes <= 0L) return "N/A"
+        return if (bytes < 1024 * 1024) {
+            String.format(Locale.US, "%.1f KB", bytes / 1024.0)
+        } else {
+            formatSizeMb(bytes)
+        }
+    }
+
+    /**
+     * Validates a downloaded APK before invoking Android's PackageInstaller:
+     * - Must parse as a valid Android package matching our applicationId
+     * - Must have versionCode >= installed versionCode (prevents silent install rejection / infinite update loop)
+     * - Must match the installed app's signing certificate SHA-256 (prevents cryptic "App not installed" conflict)
+     * Returns null if valid, or a clear Vietnamese error message if invalid.
+     */
+    fun verifyDownloadedApk(context: Context, apkFile: File): String? {
+        if (!apkFile.exists() || apkFile.length() < 100_000L) {
+            return "File APK tải về bị lỗi hoặc không đầy đủ."
+        }
+        return try {
+            val pm = context.packageManager
+            val sigFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                PackageManager.GET_SIGNING_CERTIFICATES.toLong()
+            } else {
+                @Suppress("DEPRECATION")
+                PackageManager.GET_SIGNATURES.toLong()
+            }
+            val archiveInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getPackageArchiveInfo(apkFile.absolutePath, PackageManager.PackageInfoFlags.of(sigFlag))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getPackageArchiveInfo(apkFile.absolutePath, sigFlag.toInt())
+            } ?: return "Không thể đọc thông tin gói APK tải về (file hỏng)."
+
+            if (archiveInfo.packageName != context.packageName) {
+                return "Gói APK không khớp (${archiveInfo.packageName}), đã hủy cài đặt để an toàn."
+            }
+
+            val newCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) archiveInfo.longVersionCode
+            else @Suppress("DEPRECATION") archiveInfo.versionCode.toLong()
+            val curCode = getCurrentVersionCode(context)
+            if (curCode > 0L && newCode < curCode) {
+                return "Bản APK tải về (code $newCode) cũ hơn bản hiện tại (code $curCode)."
+            }
+
+            val installedInfo = getInstalledPackageInfo(context, sigFlag)
+            val installedDigests = extractCertSha256(installedInfo)
+            val archiveDigests = extractCertSha256(archiveInfo)
+            if (installedDigests.isNotEmpty() && archiveDigests.isNotEmpty() &&
+                installedDigests.intersect(archiveDigests).isEmpty()
+            ) {
+                return "Chữ ký APK trên GitHub không khớp với bản đang cài trên máy. Hãy tải APK mới cài sạch hoặc kiểm tra lại bản phát hành."
+            }
+            null
+        } catch (e: Exception) {
+            WatchHubEngine.addLog("Loi kiem tra APK: ${e.message}")
+            null // Do not block install on unexpected ROM PackageManager quirks
+        }
+    }
+
+    private fun extractCertSha256(info: PackageInfo?): Set<String> {
+        if (info == null) return emptySet()
+        val sigs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val si = info.signingInfo
+            if (si == null) emptyArray()
+            else if (si.hasMultipleSigners()) si.apkContentsSigners
+            else si.signingCertificateHistory
+        } else {
+            @Suppress("DEPRECATION")
+            info.signatures ?: emptyArray()
+        }
+        val md = MessageDigest.getInstance("SHA-256")
+        return sigs.map { sig ->
+            md.digest(sig.toByteArray()).joinToString("") { "%02x".format(it) }
+        }.toSet()
     }
 
     fun checkLatestRelease(
@@ -105,8 +227,9 @@ object AppUpdater {
     ) {
         val currentVersion = getCurrentVersionName(context)
         io.execute {
+            var conn: HttpURLConnection? = null
             try {
-                val conn = (URL(LATEST_API).openConnection() as HttpURLConnection).apply {
+                conn = (URL(LATEST_API).openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
                     connectTimeout = 10_000
                     readTimeout = 15_000
@@ -120,18 +243,14 @@ object AppUpdater {
                     return@execute
                 }
                 val body = conn.inputStream.bufferedReader().use { it.readText() }
-                conn.disconnect()
-
                 val json = JSONObject(body)
                 val tag = json.optString("tag_name", "")
                 val title = json.optString("name", tag).ifBlank { tag }
                 val notes = json.optString("body", "").trim()
                 val htmlUrl = json.optString("html_url", "https://github.com/$REPO_OWNER/$REPO_NAME/releases/latest")
-                val assets = json.optJSONArray("assets")
+                val assets: JSONArray? = json.optJSONArray("assets")
 
-                var apkUrl = ""
-                var apkName = ""
-                var apkSize = 0L
+                val apkCandidates = mutableListOf<ApkCandidate>()
                 val faces = mutableListOf<WatchfaceAsset>()
                 if (assets != null) {
                     for (i in 0 until assets.length()) {
@@ -139,10 +258,8 @@ object AppUpdater {
                         val name = a.optString("name", "")
                         val dlUrl = a.optString("browser_download_url", "")
                         val sz = a.optLong("size", 0L)
-                        if (name.endsWith(".apk", ignoreCase = true) && apkUrl.isBlank()) {
-                            apkName = name
-                            apkUrl = dlUrl
-                            apkSize = sz
+                        if (name.endsWith(".apk", ignoreCase = true) && dlUrl.isNotBlank()) {
+                            apkCandidates.add(ApkCandidate(name, dlUrl, sz))
                         } else if (name.endsWith(".bin", ignoreCase = true) && dlUrl.isNotBlank()) {
                             val meta = when {
                                 name.contains("Watch3Active", true) ->
@@ -163,7 +280,8 @@ object AppUpdater {
                     }
                 }
 
-                if (apkUrl.isBlank()) {
+                val bestApk = selectBestApkAsset(apkCandidates)
+                if (bestApk == null) {
                     main.post { onResult(null, false, "Bản phát hành $tag chưa đính kèm file .apk") }
                     return@execute
                 }
@@ -172,18 +290,20 @@ object AppUpdater {
                     tagName = tag,
                     title = title,
                     notes = notes,
-                    apkUrl = apkUrl,
-                    apkName = apkName,
-                    apkSizeBytes = apkSize,
+                    apkUrl = bestApk.url,
+                    apkName = bestApk.name,
+                    apkSizeBytes = bestApk.sizeBytes,
                     htmlUrl = htmlUrl,
                     watchfaces = faces
                 )
                 latestRelease = info
                 val hasUpdate = isNewerVersion(tag, currentVersion)
-                WatchHubEngine.addLog("OTA check: local=v$currentVersion, remote=$tag (update=$hasUpdate)")
+                WatchHubEngine.addLog("OTA check: local=v$currentVersion, remote=$tag (apk=${bestApk.name}, update=$hasUpdate)")
                 main.post { onResult(info, hasUpdate, null) }
             } catch (e: Exception) {
                 main.post { onResult(null, false, "Không thể kiểm tra cập nhật: ${e.message ?: "Mất mạng"}") }
+            } finally {
+                conn?.disconnect()
             }
         }
     }
@@ -200,14 +320,13 @@ object AppUpdater {
         }
         isDownloading = true
         io.execute {
+            var activeConn: HttpURLConnection? = null
             try {
                 val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
-                // Clean old cached APKs
                 updatesDir.listFiles()?.forEach { runCatching { it.delete() } }
-                val outFile = File(updatesDir, "Watch5SuperHub_${release.tagName.replace(Regex("[^a-zA-Z0-9._-]"), "_")}.apk")
+                val outFile = File(updatesDir, "RedmiWatchHub_${release.tagName.replace(Regex("[^a-zA-Z0-9._-]"), "_")}.apk")
 
                 var currentUrl = release.apkUrl
-                var conn: HttpURLConnection? = null
                 var redirects = 0
                 while (redirects < 6) {
                     val c = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
@@ -230,22 +349,20 @@ object AppUpdater {
                         redirects++
                         continue
                     }
-                    conn = c
+                    activeConn = c
                     break
                 }
 
-                val activeConn = conn ?: throw Exception("Quá nhiều chuyển hướng khi tải APK")
-                if (activeConn.responseCode !in 200..299) {
-                    val code = activeConn.responseCode
-                    activeConn.disconnect()
-                    throw Exception("Tải APK thất bại (HTTP $code)")
+                val conn = activeConn ?: throw Exception("Quá nhiều chuyển hướng khi tải APK")
+                if (conn.responseCode !in 200..299) {
+                    throw Exception("Tải APK thất bại (HTTP ${conn.responseCode})")
                 }
 
-                val total = if (activeConn.contentLengthLong > 0) activeConn.contentLengthLong else release.apkSizeBytes
+                val total = if (conn.contentLengthLong > 0) conn.contentLengthLong else release.apkSizeBytes
                 var downloaded = 0L
                 var lastReportMs = 0L
 
-                activeConn.inputStream.use { input ->
+                conn.inputStream.use { input ->
                     FileOutputStream(outFile).use { output ->
                         val buf = ByteArray(16 * 1024)
                         while (true) {
@@ -263,11 +380,11 @@ object AppUpdater {
                         }
                     }
                 }
-                activeConn.disconnect()
 
-                if (!outFile.exists() || outFile.length() < 100_000L) {
+                val verifyErr = verifyDownloadedApk(context, outFile)
+                if (verifyErr != null) {
                     runCatching { outFile.delete() }
-                    throw Exception("File APK tải về không hợp lệ")
+                    throw Exception(verifyErr)
                 }
 
                 pendingInstallFile = outFile
@@ -279,6 +396,8 @@ object AppUpdater {
             } catch (e: Exception) {
                 isDownloading = false
                 main.post { onDone(null, e.message ?: "Lỗi tải file APK") }
+            } finally {
+                activeConn?.disconnect()
             }
         }
     }
@@ -299,7 +418,7 @@ object AppUpdater {
             ).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            context.startActivity(intent)
+            runCatching { context.startActivity(intent) }
         }
     }
 
@@ -324,15 +443,6 @@ object AppUpdater {
         }
     }
 
-    fun formatSizeKb(bytes: Long): String {
-        if (bytes <= 0L) return "N/A"
-        return if (bytes < 1024 * 1024) {
-            String.format(java.util.Locale.US, "%.1f KB", bytes / 1024.0)
-        } else {
-            formatSizeMb(bytes)
-        }
-    }
-
     fun downloadWatchfaceBin(
         context: Context,
         face: WatchfaceAsset,
@@ -340,11 +450,12 @@ object AppUpdater {
         onDone: (savedLabel: String?, cachedFile: File?, error: String?) -> Unit
     ) {
         io.execute {
+            var active: HttpURLConnection? = null
             try {
-                val dir = File(context.cacheDir, "updates").apply { mkdirs() }
-                val outFile = File(dir, face.fileName)
+                val dir = File(context.cacheDir, "watchfaces").apply { mkdirs() }
+                val safeName = face.fileName.replace(Regex("[^A-Za-z0-9_.-]"), "_")
+                val outFile = File(dir, safeName)
                 var currentUrl = face.downloadUrl
-                var conn: HttpURLConnection? = null
                 var redirects = 0
                 while (redirects < 6) {
                     val c = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
@@ -365,31 +476,27 @@ object AppUpdater {
                         redirects++
                         continue
                     }
-                    conn = c
+                    active = c
                     break
                 }
-                val active = conn ?: throw Exception("Quá nhiều chuyển hướng")
-                if (active.responseCode !in 200..299) {
-                    val code = active.responseCode
-                    active.disconnect()
-                    throw Exception("Tải thất bại (HTTP $code)")
+                val conn = active ?: throw Exception("Quá nhiều chuyển hướng")
+                if (conn.responseCode !in 200..299) {
+                    throw Exception("Tải thất bại (HTTP ${conn.responseCode})")
                 }
-                active.inputStream.use { inp ->
+                conn.inputStream.use { inp ->
                     FileOutputStream(outFile).use { out -> inp.copyTo(out) }
                 }
-                active.disconnect()
 
                 if (!outFile.exists() || outFile.length() < 1024L) {
                     throw Exception("File .bin tải về không hợp lệ")
                 }
 
-                var label = "Đã tải ${face.fileName} (${formatSizeKb(outFile.length())})"
+                var label = "Đã tải $safeName (${formatSizeKb(outFile.length())})"
                 if (saveToDownloads && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     val resolver = context.contentResolver
-                    // Xóa file trùng tên trước khi insert để tránh sinh "(1)"
                     val projection = arrayOf(MediaStore.MediaColumns._ID)
                     val selection = "${MediaStore.MediaColumns.DISPLAY_NAME}=? AND ${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?"
-                    val selectionArgs = arrayOf(face.fileName, "%Watch5Faces%")
+                    val selectionArgs = arrayOf(safeName, "%Watch5Faces%")
                     resolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, projection, selection, selectionArgs, null)?.use { cursor ->
                         while (cursor.moveToNext()) {
                             val id = cursor.getLong(0)
@@ -397,7 +504,7 @@ object AppUpdater {
                         }
                     }
                     val values = ContentValues().apply {
-                        put(MediaStore.Downloads.DISPLAY_NAME, face.fileName)
+                        put(MediaStore.Downloads.DISPLAY_NAME, safeName)
                         put(MediaStore.Downloads.MIME_TYPE, "application/octet-stream")
                         put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/Watch5Faces")
                     }
@@ -406,63 +513,62 @@ object AppUpdater {
                         resolver.openOutputStream(uri)?.use { out ->
                             outFile.inputStream().use { inp -> inp.copyTo(out) }
                         }
-                        label = "Đã lưu vào Downloads/Watch5Faces/${face.fileName}"
+                        label = "Đã lưu vào Downloads/Watch5Faces/$safeName"
                     }
                 }
                 main.post { onDone(label, outFile, null) }
             } catch (e: Exception) {
                 main.post { onDone(null, null, e.message ?: "Lỗi tải file .bin") }
+            } finally {
+                active?.disconnect()
             }
         }
     }
 
     fun openWatchfaceFile(context: Context, binFile: File): String {
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", binFile)
-        val notifyPkgs = listOf("com.mc.xiaomi1", "com.mc.miband1")
-
-        // 1. Try opening directly in Notify for Xiaomi via ACTION_VIEW or ACTION_SEND
-        for (pkg in notifyPkgs) {
-            val installed = try {
-                context.packageManager.getPackageInfo(pkg, 0)
-                true
-            } catch (_: Exception) { false }
-            if (!installed) continue
-
-            val viewIntent = Intent(Intent.ACTION_VIEW).apply {
-                setPackage(pkg)
-                setDataAndType(uri, "application/octet-stream")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            if (viewIntent.resolveActivity(context.packageManager) != null) {
-                context.startActivity(viewIntent)
-                return "Đang mở thẳng trong Notify for Xiaomi..."
-            }
-
-            val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                setPackage(pkg)
-                type = "application/octet-stream"
-                putExtra(Intent.EXTRA_STREAM, uri)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            if (sendIntent.resolveActivity(context.packageManager) != null) {
-                context.startActivity(sendIntent)
-                return "Đang chuyển thẳng file sang Notify for Xiaomi..."
-            }
-
-            // Notify is installed but doesn't register a direct file intent -> open Notify directly (file already saved to Downloads/Watch5Faces!)
-            val launch = context.packageManager.getLaunchIntentForPackage(pkg)?.apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            if (launch != null) {
-                context.startActivity(launch)
-                return "Đã lưu vào Downloads/Watch5Faces & mở Notify for Xiaomi!"
-            }
-        }
-
-        // 2. Fallback: generic chooser (Gadgetbridge, Files, etc.)
         return try {
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", binFile)
+            val notifyPkgs = listOf("com.mc.xiaomi1", "com.mc.miband1")
+
+            for (pkg in notifyPkgs) {
+                val installed = try {
+                    context.packageManager.getPackageInfo(pkg, 0)
+                    true
+                } catch (_: Exception) { false }
+                if (!installed) continue
+
+                val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                    setPackage(pkg)
+                    setDataAndType(uri, "application/octet-stream")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                if (viewIntent.resolveActivity(context.packageManager) != null) {
+                    context.startActivity(viewIntent)
+                    return "Đang mở thẳng trong Notify for Xiaomi..."
+                }
+
+                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                    setPackage(pkg)
+                    type = "application/octet-stream"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                if (sendIntent.resolveActivity(context.packageManager) != null) {
+                    context.startActivity(sendIntent)
+                    return "Đang chuyển thẳng file sang Notify for Xiaomi..."
+                }
+
+                val launch = context.packageManager.getLaunchIntentForPackage(pkg)?.apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                if (launch != null) {
+                    context.startActivity(launch)
+                    return "Đã lưu vào Downloads/Watch5Faces & mở Notify for Xiaomi!"
+                }
+            }
+
             val viewIntent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(uri, "application/octet-stream")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

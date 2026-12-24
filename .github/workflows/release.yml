@@ -46,7 +46,12 @@ jobs:
         run: |
           TAG="${{ inputs.tag || github.ref_name }}"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "RedmiWatchHub-${TAG}.apk" --clobber
+            EXISTING=$(gh release view "$TAG" --json assets --jq '.assets[].name')
+            if echo "$EXISTING" | grep -qi "release.*\.apk"; then
+              echo "Release $TAG already has a signed release APK; skipping debug APK upload."
+            else
+              gh release upload "$TAG" "RedmiWatchHub-${TAG}.apk" --clobber
+            fi
           else
             gh release create "$TAG" \
               "RedmiWatchHub-${TAG}.apk" \

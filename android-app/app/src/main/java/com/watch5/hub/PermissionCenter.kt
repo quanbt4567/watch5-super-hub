@@ -106,11 +106,11 @@ object PermissionCenter {
             ItemStatus(
                 ItemId.MI_FITNESS,
                 "Mi Fitness chuyển tiếp thông báo",
-                "Trong Mi Fitness phải bật chuyển tiếp thông báo cho app ntfy thì tin mới lên đồng hồ. Hub không tự bật hộ được, bấm nút để mở Mi Fitness rồi làm theo hướng dẫn.",
+                "Trong Mi Fitness phải bật chuyển tiếp thông báo cho app ntfy thì tin mới lên đồng hồ. Hub không tự bật hộ được, bấm nút để mở Mi Fitness rồi xác nhận bên dưới.",
                 when {
-                    isInstalled(context, PKG_MI_FITNESS) -> State.MISSING // không đọc được cấu hình bên trong Mi Fitness
-                    isInstalled(context, PKG_NOTIFY) -> State.MISSING
-                    else -> State.NOT_INSTALLED
+                    !isInstalled(context, PKG_MI_FITNESS) && !isInstalled(context, PKG_NOTIFY) -> State.NOT_INSTALLED
+                    isMiFitnessConfirmed(context) -> State.GRANTED
+                    else -> State.MISSING
                 },
                 isRuntime = false
             )
@@ -199,11 +199,22 @@ object PermissionCenter {
 
     // ----------------------------------------------------------------- action
 
+    fun isMiFitnessConfirmed(context: Context): Boolean =
+        context.getSharedPreferences("watch5_hub_prefs", Context.MODE_PRIVATE)
+            .getBoolean("mi_fitness_notif_confirmed", false)
+
+    fun setMiFitnessConfirmed(context: Context, confirmed: Boolean) {
+        context.getSharedPreferences("watch5_hub_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("mi_fitness_notif_confirmed", confirmed)
+            .apply()
+    }
+
     /** Mở đúng màn hình hệ thống cho một mục. Quyền runtime do Activity xin riêng. */
     fun openSettingsFor(activity: Activity, id: ItemId) {
         when (id) {
-            ItemId.POST_NOTIFICATIONS, ItemId.LOCATION ->
-                openAppNotificationSettings(activity, activity.packageName)
+            ItemId.POST_NOTIFICATIONS -> openAppNotificationSettings(activity, activity.packageName)
+            ItemId.LOCATION -> openAppDetails(activity, activity.packageName)
             ItemId.NOTIFICATION_LISTENER -> openNotificationListenerSettings(activity)
             ItemId.BATTERY_OPTIMIZATION -> requestIgnoreBatteryOptimizations(activity)
             ItemId.NTFY_APP -> openNtfySetup(activity)

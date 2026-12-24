@@ -5,8 +5,10 @@ tools/easyface_gen2/
 # Private runtime data (ntfy topic, uploaded Gadgetbridge SQLite DB)
 data/
 
-# Android local build artifacts
+# Android local build artifacts & release signing secrets
 android-app/local.properties
+android-app/keystore.properties
+android-app/keystore/
 android-app/.gradle/
 android-app/build/
 android-app/app/build/

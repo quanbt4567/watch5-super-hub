@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import org.json.JSONArray
@@ -16,6 +17,8 @@ import java.text.Normalizer
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
+import java.util.concurrent.CopyOnWriteArraySet
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -47,8 +50,11 @@ enum class WatchMode(val label: String, val tag: String) {
     WEBHOOK("Webhook HA", "WEBHOOK"),
     NAVIGATION("Chi Duong", "MAPS NAV"),
     MUSIC_PASS("Nhac Dien Thoai", "NHAC DT"),
-    TELEPROMPTER("Nhac Y Thuyet Trinh", "PROMPTER")
+    TELEPROMPTER("Nhac Y Thuyet Trinh", "PROMPTER"),
+    WATCHFACE_GAME("Game Hinh Nen", "WF GAME")
 }
+
+data class DodgeObstacle(var lane: Int, var row: Int)
 
 data class NavStep(
     val instruction: String,
@@ -117,7 +123,9 @@ object WatchHubEngine {
     var pcUrl: String = "http://192.168.1.100:3456"
     var watchModel: WatchDeviceModel = WatchDeviceModel.RW5A
     var geminiApiKey: String = ""
-    var geminiModel: String = "gemini-helium"
+    var geminiModel: String = "gemini-3.8-flash"
+    const val DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
+    private val RETIRED_GEMINI_MODELS = setOf("gemini-helium", "gemini-2.0-flash", "gemini-2.0-flash-exp", "gemini-nano-banana-3")
     var ntfyTopic: String = ""
     var ntfyPushAll: Boolean = true
     var quickAi1Label: String = "Tóm tắt & Tin nhanh"
@@ -150,6 +158,31 @@ object WatchHubEngine {
     )
     var teleprompterIdx: Int = 0
     var teleprompterSyncPcSlide: Boolean = true
+
+    // Mode #15: Interactive Watchface Game (Controlled by Media Controller << / || / >> + Watchface Tap + .bin Sync)
+    var wfGameSubMode: String = "pet" // "pet" (CyberDragon Watchface) | "dodge" (3-Lane Meteor Dodge)
+    var wfPetName: String = "CyberDragon"
+    var wfPetLevel: Int = 1
+    var wfPetXp: Int = 0
+    var wfPetHunger: Int = 80
+    var wfPetHappy: Int = 80
+    var wfPetEnergy: Int = 85
+    var wfPetCoins: Int = 20
+    var wfPetLastMsg: String = "Bấm ⏮ Ăn • ⏯ Chơi • ⏭ Ngủ hoặc chạm hình nền!"
+    var wfPetActionAnim: String = "idle" // idle | eat | play | sleep | pet | evolve
+    var wfPetActionAtMs: Long = 0L
+    private var wfPetDecayCounter: Int = 0
+
+    // 3-Lane Meteor Dodge Watchface Arcade
+    var wfDodgeRunning: Boolean = false
+    var wfDodgeGameOver: Boolean = false
+    var wfDodgeLane: Int = 1 // 0=Left, 1=Center, 2=Right
+    var wfDodgeScore: Int = 0
+    var wfDodgeBest: Int = 0
+    var wfDodgeBlasts: Int = 3
+    var wfDodgeBlastAtMs: Long = 0L
+    val wfDodgeObstacles = mutableListOf<DodgeObstacle>()
+    var wfDodgeLastMsg: String = "Bấm ⏯ để bắt đầu né thiên thạch trên hình nền!"
 
     // GPS Speedometer & Trip state (Gives Redmi Watch 5 Active live phone GPS!)
     var gpsSpeedKmh: Int = 0
@@ -316,12 +349,13 @@ object WatchHubEngine {
     var lastLon = 0.0
     var hasLocationFix = false
     private var navLastUpdateMs = 0L
+    private var navJob: Job? = null
 
     // Event Logs
     val logs = mutableListOf<String>()
 
-    // Listeners (UI + MediaSession service)
-    private val listeners = mutableSetOf<() -> Unit>()
+    // Listeners (UI + MediaSession service) — thread-safe for concurrent IO/Main access
+    private val listeners = CopyOnWriteArraySet<() -> Unit>()
     var onWatchNotificationRequest: ((String, String) -> Unit)? = null
 
     fun init(context: Context) {
@@ -330,7 +364,12 @@ object WatchHubEngine {
         pcUrl = prefs?.getString("pc_url", "http://192.168.1.100:3456") ?: "http://192.168.1.100:3456"
         watchModel = WatchDeviceModel.fromId(prefs?.getString("watch_model", "rw5a"))
         geminiApiKey = prefs?.getString("gemini_key", "") ?: ""
-        geminiModel = prefs?.getString("gemini_model", "gemini-helium")?.ifBlank { "gemini-helium" } ?: "gemini-helium"
+        val savedModel = prefs?.getString("gemini_model", DEFAULT_GEMINI_MODEL)?.trim().orEmpty()
+        geminiModel = if (savedModel.isBlank() || savedModel.lowercase(Locale.US) in RETIRED_GEMINI_MODELS) {
+            DEFAULT_GEMINI_MODEL
+        } else {
+            savedModel
+        }
         ntfyTopic = prefs?.getString("ntfy_topic", "") ?: ""
         ntfyPushAll = prefs?.getBoolean("ntfy_push_all", true) ?: true
         quickAi1Label = prefs?.getString("quick_ai_1_label", quickAi1Label)?.ifBlank { quickAi1Label } ?: quickAi1Label
@@ -349,7 +388,56 @@ object WatchHubEngine {
         loadBatteryAlertPrefs()
         loadTimetable()
         loadTeleprompter()
+        loadWatchfaceGame()
         nextMathQuestion()
+    }
+
+    internal fun resetForTest() {
+        prefs = null
+        listeners.clear()
+        onWatchNotificationRequest = null
+        onMusicPassthroughRequest = null
+        synchronized(logs) { logs.clear() }
+        mode = WatchMode.RPG
+        wristMenuOpen = false
+        wristMenuIdx = 0
+        activeApproval = null
+        lastBtn = null
+        lastBtnAt = 0L
+        centerTapTimes.clear()
+        asciiSafe = true
+        comboMenuEnabled = true
+        fcPrevFlips = false
+        geminiApiKey = ""
+        geminiModel = DEFAULT_GEMINI_MODEL
+        ntfyTopic = ""
+        ntfyPushAll = false
+        pcConnected = false
+        resetRpg()
+        loadDeck("ielts")
+        resetScore()
+        scoreIsGym = false
+        pomoFocusMin = 25; pomoBreakMin = 5; pomoIsFocus = true; pomoRunning = false
+        pomoRemainingSec = 25 * 60; pomoSession = 1
+        mathStreak = 0; mathBestStreak = 0
+        nextMathQuestion()
+        counters.clear()
+        counters.addAll(listOf(CounterItem("Uống nước", 0, 8), CounterItem("Lượt học", 0, 5)))
+        counterIdx = 0
+        webhooks.clear()
+        webhookIdx = 0
+        reminders.clear()
+        timetable.clear()
+        teleprompterCues.clear()
+        teleprompterCues.addAll(listOf("Ý 1", "Ý 2", "Ý 3"))
+        teleprompterIdx = 0
+        teleprompterSyncPcSlide = false
+        batteryAlertEnabled = true; batteryHighPct = 90; batteryLowPct = 15
+        batteryHighNotified = false; batteryLowNotified = false
+        phoneBatteryPct = -1; phoneCharging = false
+        navActive = false; navSteps.clear(); navStepIdx = 0; navLastUpdateMs = 0L
+        gpsActive = false; gpsHasFix = false; gpsSpeedKmh = 0; gpsMaxKmh = 0; gpsTripKm = 0.0
+        resetWatchfaceGame(keepBest = false)
     }
 
     fun addListener(l: () -> Unit) {
@@ -388,7 +476,7 @@ object WatchHubEngine {
     }
 
     fun saveGeminiModel(model: String) {
-        geminiModel = model.trim().ifBlank { "gemini-helium" }
+        geminiModel = model.trim().ifBlank { DEFAULT_GEMINI_MODEL }
         prefs?.edit()?.putString("gemini_model", geminiModel)?.apply()
         addLog("Da doi Gemini model -> $geminiModel")
         notifyChanged()
@@ -520,8 +608,8 @@ object WatchHubEngine {
         notifyChanged()
         scope.launch {
             try {
-                val primary = geminiModel.ifBlank { "gemini-helium" }
-                val candidates = linkedSetOf(primary, "gemini-3.8-flash", "gemini-nano-banana-3")
+                val primary = geminiModel.ifBlank { DEFAULT_GEMINI_MODEL }
+                val candidates = linkedSetOf(primary, "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite")
                 val payload = JSONObject().put(
                     "contents",
                     JSONArray().put(
@@ -650,7 +738,7 @@ object WatchHubEngine {
             while (centerTapTimes.isNotEmpty() && now - centerTapTimes.first() > 2800L) {
                 centerTapTimes.removeFirst()
             }
-            val needed = if (mode == WatchMode.MUSIC_PASS) 5 else 4
+            val needed = if (mode == WatchMode.MUSIC_PASS || mode == WatchMode.WATCHFACE_GAME) 5 else 4
             if (centerTapTimes.size >= needed) {
                 centerTapTimes.clear()
                 lastBtn = null
@@ -662,9 +750,11 @@ object WatchHubEngine {
         }
 
         // 2) Optional Wrist Mini-OS Combo: << then >> within 950ms
-        // (Tắt trong MUSIC_PASS: ⏮→⏭ là lệnh chuyển bài hợp lệ)
+        // (Tắt trong MUSIC_PASS, WATCHFACE_GAME & SPEED_MATH: ⏮→⏭ là thao tác hợp lệ)
         if (activeApproval == null && !wristMenuOpen && comboMenuEnabled &&
             mode != WatchMode.MUSIC_PASS &&
+            mode != WatchMode.WATCHFACE_GAME &&
+            mode != WatchMode.SPEED_MATH &&
             btn == "next" && lastBtn == "prev" && (now - lastBtnAt) < 950L
         ) {
             lastBtn = null
@@ -725,6 +815,7 @@ object WatchHubEngine {
             WatchMode.NAVIGATION -> handleNavigation(btn)
             WatchMode.MUSIC_PASS -> handleMusicPassthrough(btn)
             WatchMode.TELEPROMPTER -> handleTeleprompter(btn)
+            WatchMode.WATCHFACE_GAME -> handleWatchfaceGame(btn)
         }
     }
 
@@ -836,10 +927,17 @@ object WatchHubEngine {
                 "⚡ Chế độ: Webhook & Nhà thông minh" to "Đang chọn: ${w?.name ?: "Chưa có"}\n⏮ Trước | ⏯ Kích hoạt | ⏭ Tiếp"
             }
             WatchMode.MUSIC_PASS ->
-                "🎵 Chế độ: Nhạc điện thoại (Gốc)" to "Điều khiển trực tiếp Spotify / YouTube Music / Zing MP3.\n⏮ Bài trước | ⏯ Phát/Dừng | ⏭ Bài tiếp\n(Bấm 4 lần ⏯ để quay về Menu)"
+                "🎵 Chế độ: Nhạc điện thoại (Gốc)" to "Điều khiển trực tiếp Spotify / YouTube Music / Zing MP3.\n⏮ Bài trước | ⏯ Phát/Dừng | ⏭ Bài tiếp\n(Bấm 5 lần ⏯ để quay về Menu)"
             WatchMode.TELEPROMPTER -> {
                 val cue = teleprompterCues.getOrNull(teleprompterIdx) ?: "Chưa có kịch bản"
                 "🎤 Chế độ: Nhắc ý Thuyết trình (${teleprompterIdx + 1}/${teleprompterCues.size.coerceAtLeast(1)})" to "$cue\n⏮ Ý trước | ⏯ Đọc đầy đủ qua ntfy | ⏭ Ý tiếp${if (teleprompterSyncPcSlide) " (+Slide PC)" else ""}"
+            }
+            WatchMode.WATCHFACE_GAME -> {
+                if (wfGameSubMode == "dodge") {
+                    "🚀 Game Hình Nền: Né Thiên Thạch" to "Điểm: $wfDodgeScore (Kỷ lục: $wfDodgeBest)\n⏮ Sang Trái | ⏯ Bắn Laser ($wfDodgeBlasts) | ⏭ Sang Phải"
+                } else {
+                    "🐉 Game Hình Nền: ${getPetStageName()} (LV$wfPetLevel)" to "Đói $wfPetHunger% • Vui $wfPetHappy% • Năng lượng $wfPetEnergy%\n⏮ Cho ăn | ⏯ Chơi/Luyện | ⏭ Ngủ hồi sức"
+                }
             }
         }
         pushWatchAlert(title, msg, "default", "watch")
@@ -1040,6 +1138,8 @@ object WatchHubEngine {
                     "PROMPTER"
                 )
             }
+
+            WatchMode.WATCHFACE_GAME -> getWatchfaceGameDisplay()
         }
     }
 
@@ -1453,6 +1553,9 @@ object WatchHubEngine {
             }
             changed = true
         }
+        if (tickWatchfaceGameOneSecond()) {
+            changed = true
+        }
         tickCounter = (tickCounter + 1) % 15
         if (tickCounter == 0) {
             checkLocalReminders()
@@ -1479,9 +1582,13 @@ object WatchHubEngine {
             1 -> { a = Random.nextInt(15, 45 + level * 20); b = Random.nextInt(4, a); ans = a - b; sym = "-" }
             else -> { a = Random.nextInt(3, 12 + level * 3); b = Random.nextInt(3, 11); ans = a * b; sym = "x" }
         }
-        val wrong1 = ans + listOf(-4, -3, -2, -1, 1, 2, 3, 4).random()
-        var wrong2 = ans + listOf(-6, -5, -2, 2, 5, 6, 10, -10).random()
-        if (wrong2 == ans || wrong2 == wrong1) wrong2 = ans + 7
+        val deltas = listOf(-6, -5, -4, -3, -2, -1, 1, 2, 3, 4, 5, 6, 7, 10)
+            .map { ans + it }
+            .filter { it >= 0 && it != ans }
+            .distinct()
+            .shuffled()
+        val wrong1 = deltas.getOrElse(0) { ans + 2 }
+        val wrong2 = deltas.getOrElse(1) { ans + 5 }
         val opts = listOf(ans, wrong1, wrong2).shuffled()
         mathExpr = "$a $sym $b = ?"
         mathChoices = opts
@@ -1494,7 +1601,7 @@ object WatchHubEngine {
             "center" -> 1
             else -> 2
         }
-        var resultLine = ""
+        val resultLine: String
         if (pick == mathCorrectIdx) {
             mathStreak += 1
             if (mathStreak > mathBestStreak) {
@@ -1692,14 +1799,17 @@ object WatchHubEngine {
         prefs?.edit()?.putString("reminders_json", arr.toString())?.apply()
     }
 
-    fun addReminder(time: String, title: String, message: String, repeatDaily: Boolean = true) {
+    fun addReminder(time: String, title: String, message: String, repeatDaily: Boolean = true): Boolean {
         val cleanTime = time.trim()
-        if (!Regex("^\\d{1,2}:\\d{2}$").matches(cleanTime)) return
+        if (!Regex("^\\d{1,2}:\\d{2}$").matches(cleanTime)) return false
         val parts = cleanTime.split(":")
-        val norm = "${parts[0].padStart(2, '0')}:${parts[1]}"
+        val h = parts[0].toIntOrNull() ?: return false
+        val m = parts[1].toIntOrNull() ?: return false
+        if (h !in 0..23 || m !in 0..59) return false
+        val norm = String.format(Locale.US, "%02d:%02d", h, m)
         reminders.add(
             ReminderItem(
-                id = System.currentTimeMillis().toString(),
+                id = "${System.currentTimeMillis()}_${Random.nextInt(100, 999)}",
                 time = norm,
                 title = title.trim().ifBlank { "Nhắc nhở" },
                 message = message.trim(),
@@ -1709,6 +1819,7 @@ object WatchHubEngine {
         reminders.sortBy { it.time }
         saveReminders()
         notifyChanged()
+        return true
     }
 
     fun toggleReminder(id: String) {
@@ -1725,12 +1836,13 @@ object WatchHubEngine {
     }
 
     private fun checkLocalReminders() {
-        if (reminders.isEmpty()) return
+        val snapshot = reminders.toList()
+        if (snapshot.isEmpty()) return
         val now = Date()
         val hhmm = SimpleDateFormat("HH:mm", Locale.US).format(now)
         val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(now)
         var dirty = false
-        for (r in reminders) {
+        for (r in snapshot) {
             if (!r.enabled) continue
             if (r.time == hhmm && r.lastFiredDate != today) {
                 r.lastFiredDate = today
@@ -1802,10 +1914,12 @@ object WatchHubEngine {
         navStatus = "Đang định vị GPS & tìm đường tới $dest..."
         navSteps.clear()
         navStepIdx = 0
+        navLastUpdateMs = 0L
         navActive = true
         notifyChanged()
 
-        scope.launch {
+        navJob?.cancel()
+        navJob = scope.launch {
             try {
                 // 1. Grab instant location fix (Fused / Wi-Fi Network / GPS / Passive) — works even indoors!
                 if (!hasLocationFix && context != null) {
@@ -2009,6 +2123,8 @@ object WatchHubEngine {
     }
 
     fun stopNavigation() {
+        navJob?.cancel()
+        navJob = null
         navActive = false
         navStatus = "Đã dừng dẫn đường"
         notifyChanged()
@@ -2362,8 +2478,8 @@ object WatchHubEngine {
             for (rawLine in block.lines()) {
                 val line = rawLine.trim()
                 when {
-                    line.startsWith("SUMMARY", true) -> summary = line.substringAfter(":").trim()
-                    line.startsWith("LOCATION", true) -> location = line.substringAfter(":").trim()
+                    line.startsWith("SUMMARY", true) -> summary = unescapeIcs(line.substringAfter(":").trim())
+                    line.startsWith("LOCATION", true) -> location = unescapeIcs(line.substringAfter(":").trim())
                     line.startsWith("DTSTART", true) -> dtStart = line.substringAfter(":").trim()
                     line.startsWith("RRULE", true) -> {
                         val m = Regex("BYDAY=([A-Z,]+)").find(line)
@@ -2372,12 +2488,25 @@ object WatchHubEngine {
                 }
             }
             if (summary.isBlank() || dtStart.length < 13) continue
-            val mDt = Regex("(\\d{4})(\\d{2})(\\d{2})T(\\d{2})(\\d{2})").find(dtStart) ?: continue
+            val mDt = Regex("(\\d{4})(\\d{2})(\\d{2})T(\\d{2})(\\d{2})(?:\\d{2})?(Z)?").find(dtStart) ?: continue
             val yr = mDt.groupValues[1].toInt()
             val mo = mDt.groupValues[2].toInt() - 1
             val da = mDt.groupValues[3].toInt()
-            val hr = mDt.groupValues[4].toInt()
-            val mn = mDt.groupValues[5].toInt()
+            var hr = mDt.groupValues[4].toInt()
+            var mn = mDt.groupValues[5].toInt()
+            val isUtc = mDt.groupValues[6] == "Z"
+
+            if (isUtc) {
+                val utcCal = java.util.Calendar.getInstance(TimeZone.getTimeZone("UTC"))
+                utcCal.clear()
+                utcCal.set(yr, mo, da, hr, mn, 0)
+                cal.timeInMillis = utcCal.timeInMillis
+                hr = cal.get(java.util.Calendar.HOUR_OF_DAY)
+                mn = cal.get(java.util.Calendar.MINUTE)
+            } else {
+                cal.clear()
+                cal.set(yr, mo, da, hr, mn, 0)
+            }
 
             val dows = mutableListOf<Int>()
             if (byDay.isNotBlank()) {
@@ -2385,7 +2514,6 @@ object WatchHubEngine {
                 byDay.split(",").forEach { code -> map[code.trim()]?.let { dows.add(it) } }
             }
             if (dows.isEmpty()) {
-                cal.set(yr, mo, da)
                 val calDow = cal.get(java.util.Calendar.DAY_OF_WEEK) // Sun=1, Mon=2..Sat=7
                 dows.add(if (calDow == java.util.Calendar.SUNDAY) 8 else calDow)
             }
@@ -2417,6 +2545,49 @@ object WatchHubEngine {
         return added
     }
 
+    private fun unescapeIcs(value: String): String =
+        value.replace("\\,", ",")
+            .replace("\\;", ";")
+            .replace("\\n", " ")
+            .replace("\\N", " ")
+            .replace("\\\\", "\\")
+
+    /**
+     * Extracts and parses a JSON array of TimetableEntry items from an AI response
+     * (handles optional markdown code fences or prose around the JSON array).
+     */
+    fun parseTimetableJson(rawText: String): List<TimetableEntry>? {
+        val stripped = rawText.replace(Regex("```json|```", RegexOption.IGNORE_CASE), "").trim()
+        val start = stripped.indexOf('[')
+        val end = stripped.lastIndexOf(']')
+        if (start < 0 || end < start) return null
+        val jsonStr = stripped.substring(start, end + 1)
+        return try {
+            val arr = JSONArray(jsonStr)
+            val entries = mutableListOf<TimetableEntry>()
+            val baseTs = System.currentTimeMillis()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val subj = o.optString("subject", "").trim().take(48)
+                if (subj.isBlank()) continue
+                entries.add(
+                    TimetableEntry(
+                        id = "ai_${baseTs}_$i",
+                        dayOfWeek = o.optInt("dow", 2).coerceIn(2, 8),
+                        hour = o.optInt("h", 7).coerceIn(0, 23),
+                        minute = o.optInt("m", 0).coerceIn(0, 59),
+                        subject = subj,
+                        room = o.optString("room", "").trim().take(28),
+                        leadMinutes = 10
+                    )
+                )
+            }
+            entries
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     fun analyzeTimetableImage(imageBase64: String, onResult: (List<TimetableEntry>?, String?) -> Unit) {
         val key = geminiApiKey
         if (key.isBlank()) {
@@ -2434,10 +2605,8 @@ Nếu không đọc được ảnh, trả về []."""
                     .put(JSONObject().put("inlineData", JSONObject().put("mimeType", "image/jpeg").put("data", imageBase64)))
                     .put(JSONObject().put("text", prompt))
                 )))
-                val primary = geminiModel.ifBlank { "gemini-helium" }
-                // Vision-capable fallbacks: gemini-helium and most flash models
-                // don't accept image input, so try known vision models first.
-                val candidates = linkedSetOf("gemini-2.0-flash", "gemini-2.5-flash", "gemini-nano-banana-3", primary)
+                val primary = geminiModel.ifBlank { DEFAULT_GEMINI_MODEL }
+                val candidates = linkedSetOf(primary, "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite")
                 var lastErr: String? = null
                 var success = false
                 for (model in candidates) {
@@ -2445,31 +2614,16 @@ Nếu không đọc được ảnh, trả về []."""
                     val res = httpPostJson(url, payload, readTimeoutMs = 30_000)
                     val txt = res?.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")?.optJSONObject(0)?.optString("text")
                     if (!txt.isNullOrBlank()) {
-                        val jsonStr = txt.replace(Regex("```json|```"), "").trim()
-                        try {
-                            val arr = JSONArray(jsonStr)
-                            val entries = mutableListOf<TimetableEntry>()
-                            for (i in 0 until arr.length()) {
-                                val o = arr.getJSONObject(i)
-                                entries.add(TimetableEntry(
-                                    id = "ai_${System.currentTimeMillis()}_$i",
-                                    dayOfWeek = o.optInt("dow", 2).coerceIn(2, 8),
-                                    hour = o.optInt("h", 7).coerceIn(0, 23),
-                                    minute = o.optInt("m", 0).coerceIn(0, 59),
-                                    subject = o.optString("subject", "").take(48),
-                                    room = o.optString("room", "").take(28),
-                                    leadMinutes = 10
-                                ))
-                            }
-                            if (entries.isEmpty()) {
+                        val parsed = parseTimetableJson(txt)
+                        if (parsed != null) {
+                            if (parsed.isEmpty()) {
                                 onResult(null, "Không đọc được môn học nào từ ảnh — thử ảnh rõ hơn.")
                             } else {
-                                onResult(entries, null)
+                                onResult(parsed, null)
                             }
                             success = true
                             break
-                        } catch (_: Exception) {
-                            // Model returned non-JSON (e.g. "ERROR: Cannot read image") — try next
+                        } else {
                             lastErr = txt.take(120)
                             continue
                         }
@@ -2492,7 +2646,8 @@ Nếu không đọc được ảnh, trả về []."""
     }
 
     private fun checkTimetableDue() {
-        if (timetable.isEmpty()) return
+        val snapshot = timetable.toList()
+        if (snapshot.isEmpty()) return
         val cal = java.util.Calendar.getInstance()
         val calDow = cal.get(java.util.Calendar.DAY_OF_WEEK)
         val todayDow = if (calDow == java.util.Calendar.SUNDAY) 8 else calDow
@@ -2500,7 +2655,7 @@ Nếu không đọc được ảnh, trả về []."""
         val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(cal.time)
         var dirty = false
 
-        for (e in timetable) {
+        for (e in snapshot) {
             if (!e.enabled || e.dayOfWeek != todayDow || e.lastFiredDate == todayStr) continue
             val classMin = e.hour * 60 + e.minute
             val triggerMin = (classMin - e.leadMinutes).coerceAtLeast(0)
@@ -2520,6 +2675,337 @@ Nếu không đọc được ảnh, trả về []."""
             }
         }
         if (dirty) saveTimetable()
+    }
+
+    // ------------------------------------------------------------------
+    // 17. Interactive Watchface Game (Media Controller + Watchface Canvas + .bin Sync)
+    // ------------------------------------------------------------------
+    fun getPetStage(): Int = when {
+        wfPetLevel >= 12 -> 4 // Thần Long Apex
+        wfPetLevel >= 8 -> 3  // Lôi Long Wyvern
+        wfPetLevel >= 5 -> 2  // Hỏa Long Drake
+        wfPetLevel >= 2 -> 1  // Rồng Con Baby
+        else -> 0             // Trứng Rồng
+    }
+
+    fun getPetStageName(stage: Int = getPetStage()): String = when (stage) {
+        0 -> "Trứng Rồng"
+        1 -> "Rồng Con"
+        2 -> "Hỏa Long"
+        3 -> "Lôi Long"
+        else -> "Thần Long Apex"
+    }
+
+    fun getPetXpTarget(level: Int = wfPetLevel): Int = 50 + (level - 1) * 35
+
+    private fun loadWatchfaceGame() {
+        val p = prefs ?: return
+        wfGameSubMode = p.getString("wfg_submode", "pet") ?: "pet"
+        wfPetName = p.getString("wfg_pet_name", "CyberDragon")?.ifBlank { "CyberDragon" } ?: "CyberDragon"
+        wfPetLevel = p.getInt("wfg_pet_lv", 1).coerceAtLeast(1)
+        wfPetXp = p.getInt("wfg_pet_xp", 0).coerceAtLeast(0)
+        wfPetHunger = p.getInt("wfg_pet_hunger", 80).coerceIn(0, 100)
+        wfPetHappy = p.getInt("wfg_pet_happy", 80).coerceIn(0, 100)
+        wfPetEnergy = p.getInt("wfg_pet_energy", 85).coerceIn(0, 100)
+        wfPetCoins = p.getInt("wfg_pet_coins", 20).coerceAtLeast(0)
+        wfDodgeBest = p.getInt("wfg_dodge_best", 0).coerceAtLeast(0)
+    }
+
+    private fun saveWatchfaceGame() {
+        prefs?.edit()
+            ?.putString("wfg_submode", wfGameSubMode)
+            ?.putString("wfg_pet_name", wfPetName)
+            ?.putInt("wfg_pet_lv", wfPetLevel)
+            ?.putInt("wfg_pet_xp", wfPetXp)
+            ?.putInt("wfg_pet_hunger", wfPetHunger)
+            ?.putInt("wfg_pet_happy", wfPetHappy)
+            ?.putInt("wfg_pet_energy", wfPetEnergy)
+            ?.putInt("wfg_pet_coins", wfPetCoins)
+            ?.putInt("wfg_dodge_best", wfDodgeBest)
+            ?.apply()
+    }
+
+    fun setWatchfaceGameSubMode(subMode: String) {
+        wfGameSubMode = if (subMode == "dodge") "dodge" else "pet"
+        if (wfGameSubMode == "dodge" && !wfDodgeRunning && !wfDodgeGameOver) {
+            wfDodgeLastMsg = "Bấm ⏯ để bắt đầu né thiên thạch trên hình nền!"
+        }
+        saveWatchfaceGame()
+        notifyChanged()
+    }
+
+    fun renameWatchfacePet(newName: String) {
+        wfPetName = newName.trim().ifBlank { "CyberDragon" }.take(18)
+        saveWatchfaceGame()
+        notifyChanged()
+    }
+
+    fun resetWatchfaceGame(keepBest: Boolean = true) {
+        wfPetLevel = 1
+        wfPetXp = 0
+        wfPetHunger = 80
+        wfPetHappy = 80
+        wfPetEnergy = 85
+        wfPetCoins = 20
+        wfPetActionAnim = "idle"
+        wfPetActionAtMs = 0L
+        wfPetLastMsg = "Đã ấp lại Trứng Rồng mới! Bấm ⏮ Ăn • ⏯ Chơi • ⏭ Ngủ"
+        wfDodgeRunning = false
+        wfDodgeGameOver = false
+        wfDodgeLane = 1
+        wfDodgeScore = 0
+        if (!keepBest) wfDodgeBest = 0
+        wfDodgeBlasts = 3
+        wfDodgeObstacles.clear()
+        wfDodgeLastMsg = "Bấm ⏯ để bắt đầu né thiên thạch trên hình nền!"
+        saveWatchfaceGame()
+        notifyChanged()
+    }
+
+    private fun grantPetXp(amount: Int): Boolean {
+        val prevStage = getPetStage()
+        wfPetXp += amount.coerceAtLeast(0)
+        var leveled = false
+        while (wfPetXp >= getPetXpTarget(wfPetLevel)) {
+            wfPetXp -= getPetXpTarget(wfPetLevel)
+            wfPetLevel += 1
+            wfPetCoins += 15
+            leveled = true
+        }
+        val newStage = getPetStage()
+        if (newStage > prevStage) {
+            wfPetActionAnim = "evolve"
+            wfPetActionAtMs = System.currentTimeMillis()
+            val stageName = getPetStageName(newStage)
+            wfPetLastMsg = "TIẾN HÓA! $wfPetName đã thành $stageName (LV$wfPetLevel)!"
+            pushWatchAlert(
+                "🐉 Rồng tiến hóa: $stageName!",
+                "$wfPetName đạt LV$wfPetLevel! Vào app để đồng bộ ngay hình nền đồng hồ (.bin) cấp mới.",
+                "high",
+                "dragon"
+            )
+            addLog("CyberPet tien hoa -> $stageName (LV$wfPetLevel)")
+        } else if (leveled) {
+            wfPetLastMsg = "Lên cấp LV$wfPetLevel! (+15 Xu)"
+            addLog("CyberPet len cap LV$wfPetLevel")
+        }
+        return leveled
+    }
+
+    /** Direct tap interaction on the live Watchface Canvas */
+    fun petDragonOnWatchface() {
+        if (wfGameSubMode == "dodge") {
+            handleWatchfaceGame("center")
+            return
+        }
+        wfPetHappy = (wfPetHappy + 10).coerceAtMost(100)
+        wfPetActionAnim = "pet"
+        wfPetActionAtMs = System.currentTimeMillis()
+        wfPetLastMsg = "❤️ $wfPetName thích lắm! (+10 Vui, +6 XP)"
+        grantPetXp(6)
+        saveWatchfaceGame()
+        notifyChanged()
+    }
+
+    fun startOrRestartDodgeGame() {
+        wfGameSubMode = "dodge"
+        wfDodgeRunning = true
+        wfDodgeGameOver = false
+        wfDodgeLane = 1
+        wfDodgeScore = 0
+        wfDodgeBlasts = 3
+        wfDodgeObstacles.clear()
+        wfDodgeObstacles.add(DodgeObstacle(Random.nextInt(0, 3), 0))
+        wfDodgeLastMsg = "Đang bay! ⏮ Trái • ⏯ Bắn Laser • ⏭ Phải"
+        notifyChanged()
+    }
+
+    private fun handleWatchfaceGame(btn: String) {
+        if (wfGameSubMode == "dodge") {
+            handleWatchfaceDodge(btn)
+        } else {
+            handleWatchfacePet(btn)
+        }
+    }
+
+    private fun handleWatchfacePet(btn: String) {
+        val now = System.currentTimeMillis()
+        when (btn) {
+            "prev" -> {
+                wfPetHunger = (wfPetHunger + 24).coerceAtMost(100)
+                wfPetHappy = (wfPetHappy + 5).coerceAtMost(100)
+                wfPetActionAnim = "eat"
+                wfPetActionAtMs = now
+                wfPetLastMsg = "🍖 Đã cho $wfPetName ăn! (Đói $wfPetHunger% • +12 XP)"
+                grantPetXp(12)
+            }
+            "center" -> {
+                if (wfPetEnergy < 12) {
+                    wfPetActionAnim = "sleep"
+                    wfPetActionAtMs = now
+                    wfPetLastMsg = "😴 $wfPetName đang mệt ($wfPetEnergy%) — bấm ⏭ để nghỉ ngơi!"
+                } else {
+                    wfPetEnergy = (wfPetEnergy - 14).coerceAtLeast(0)
+                    wfPetHunger = (wfPetHunger - 6).coerceAtLeast(0)
+                    wfPetHappy = (wfPetHappy + 22).coerceAtMost(100)
+                    wfPetCoins += 5
+                    wfPetActionAnim = "play"
+                    wfPetActionAtMs = now
+                    wfPetLastMsg = "🔥 Huấn luyện xong! (+22 Vui • +20 XP • +5 Xu)"
+                    grantPetXp(20)
+                }
+            }
+            else -> {
+                wfPetEnergy = (wfPetEnergy + 30).coerceAtMost(100)
+                wfPetHunger = (wfPetHunger - 4).coerceAtLeast(0)
+                wfPetActionAnim = "sleep"
+                wfPetActionAtMs = now
+                wfPetLastMsg = "🌙 $wfPetName nghỉ ngơi hồi năng lượng ($wfPetEnergy%)"
+                grantPetXp(6)
+            }
+        }
+        saveWatchfaceGame()
+        notifyChanged()
+    }
+
+    private fun handleWatchfaceDodge(btn: String) {
+        if (!wfDodgeRunning || wfDodgeGameOver) {
+            if (btn == "center" || btn == "next" || btn == "prev") {
+                startOrRestartDodgeGame()
+            }
+            return
+        }
+        when (btn) {
+            "prev" -> {
+                wfDodgeLane = (wfDodgeLane - 1).coerceAtLeast(0)
+                wfDodgeLastMsg = "Lách sang Trái (Làn ${wfDodgeLane + 1}) • Điểm $wfDodgeScore"
+            }
+            "next" -> {
+                wfDodgeLane = (wfDodgeLane + 1).coerceAtMost(2)
+                wfDodgeLastMsg = "Lách sang Phải (Làn ${wfDodgeLane + 1}) • Điểm $wfDodgeScore"
+            }
+            "center" -> {
+                if (wfDodgeBlasts > 0) {
+                    wfDodgeBlasts -= 1
+                    wfDodgeBlastAtMs = System.currentTimeMillis()
+                    val removed = wfDodgeObstacles.removeAll { it.lane == wfDodgeLane }
+                    if (removed) {
+                        wfDodgeScore += 3
+                        if (wfDodgeScore > wfDodgeBest) {
+                            wfDodgeBest = wfDodgeScore
+                            saveWatchfaceGame()
+                        }
+                        wfDodgeLastMsg = "⚡ Bắn tan thiên thạch! (+3đ • Còn $wfDodgeBlasts tia)"
+                    } else {
+                        wfDodgeLastMsg = "⚡ Bắn tia laser! (Còn $wfDodgeBlasts tia)"
+                    }
+                } else {
+                    wfDodgeLastMsg = "Hết tia laser! Né thêm để hồi năng lượng."
+                }
+            }
+        }
+        notifyChanged()
+    }
+
+    /** Advances active Watchface Game state by 1 second (called from onOneSecondTick). */
+    fun tickWatchfaceGameOneSecond(): Boolean {
+        var changed = false
+        // Gentle Pet decay every 60s
+        wfPetDecayCounter = (wfPetDecayCounter + 1) % 60
+        if (wfPetDecayCounter == 0) {
+            val prevH = wfPetHunger
+            val prevP = wfPetHappy
+            wfPetHunger = (wfPetHunger - 2).coerceAtLeast(0)
+            wfPetHappy = (wfPetHappy - 1).coerceAtLeast(0)
+            wfPetEnergy = (wfPetEnergy + 1).coerceAtMost(100)
+            if (wfPetHunger != prevH || wfPetHappy != prevP) {
+                saveWatchfaceGame()
+                if (mode == WatchMode.WATCHFACE_GAME && wfGameSubMode == "pet") changed = true
+            }
+        }
+
+        // 3-Lane Dodge tick when active & running
+        if (mode == WatchMode.WATCHFACE_GAME && wfGameSubMode == "dodge" && wfDodgeRunning && !wfDodgeGameOver) {
+            val iter = wfDodgeObstacles.iterator()
+            var hit = false
+            while (iter.hasNext()) {
+                val obs = iter.next()
+                obs.row += 1
+                if (obs.row == 3 && obs.lane == wfDodgeLane) {
+                    hit = true
+                } else if (obs.row > 3) {
+                    iter.remove()
+                }
+            }
+            if (hit) {
+                wfDodgeRunning = false
+                wfDodgeGameOver = true
+                val isRecord = wfDodgeScore > wfDodgeBest
+                if (isRecord) {
+                    wfDodgeBest = wfDodgeScore
+                    saveWatchfaceGame()
+                }
+                wfDodgeLastMsg = "💥 Va chạm! Điểm: $wfDodgeScore (Kỷ lục: $wfDodgeBest) — Bấm ⏯ chơi lại"
+                if (isRecord && wfDodgeScore >= 5) {
+                    pushWatchAlert("🏆 Kỷ lục Game Hình Nền mới!", "Bạn đạt $wfDodgeScore điểm Né Thiên Thạch trên cổ tay!", "high", "trophy")
+                }
+            } else {
+                wfDodgeScore += 1
+                if (wfDodgeScore % 8 == 0 && wfDodgeBlasts < 3) {
+                    wfDodgeBlasts += 1
+                }
+                if (wfDodgeScore > wfDodgeBest) {
+                    wfDodgeBest = wfDodgeScore
+                    saveWatchfaceGame()
+                }
+                // Spawn next obstacle at row 0 (ensure at least 1 lane always remains clear!)
+                val spawnLane = Random.nextInt(0, 3)
+                val busyAtTop = wfDodgeObstacles.count { it.row == 0 }
+                if (busyAtTop < 2) {
+                    wfDodgeObstacles.add(DodgeObstacle(spawnLane, 0))
+                }
+            }
+            changed = true
+        }
+        return changed
+    }
+
+    private fun getWatchfaceGameDisplay(): WatchDisplay {
+        return if (wfGameSubMode == "dodge") {
+            if (wfDodgeGameOver) {
+                WatchDisplay(
+                    "GAME OVER | Diem:$wfDodgeScore (Max:$wfDodgeBest)",
+                    "Bam || de choi lai",
+                    "WF DODGE"
+                )
+            } else if (!wfDodgeRunning) {
+                WatchDisplay(
+                    "NE THIEN THACH | Max:$wfDodgeBest",
+                    "<<Trai ||BAT DAU >>Phai",
+                    "WF DODGE"
+                )
+            } else {
+                val cells = arrayOf(".", ".", ".")
+                for (obs in wfDodgeObstacles) {
+                    if (obs.lane in 0..2 && obs.row in 1..3) {
+                        cells[obs.lane] = if (obs.row >= 2) "!" else "*"
+                    }
+                }
+                cells[wfDodgeLane] = "^"
+                WatchDisplay(
+                    "[ ${cells[0]} | ${cells[1]} | ${cells[2]} ] ${wfDodgeScore}d",
+                    "<<Trai ||Ban($wfDodgeBlasts) >>Phai",
+                    "WF DODGE"
+                )
+            }
+        } else {
+            val stg = getPetStageName()
+            WatchDisplay(
+                toWatchText("LV$wfPetLevel $stg | D:$wfPetHunger V:$wfPetHappy").take(54),
+                "<<An ||Choi >>Ngu (E:$wfPetEnergy%)",
+                "WF PET"
+            )
+        }
     }
 
     // ------------------------------------------------------------------

@@ -15,6 +15,9 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.button.MaterialButton
 
 class OnboardingActivity : AppCompatActivity() {
@@ -29,11 +32,17 @@ class OnboardingActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.parseColor("#05070B"))
             setPadding(dp(24), dp(48), dp(24), dp(24))
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            v.setPadding(dp(24), bars.top + dp(20), dp(24), bars.bottom + dp(20))
+            insets
         }
 
         // Page indicator
@@ -146,7 +155,7 @@ class OnboardingActivity : AppCompatActivity() {
             "📱 Cài đặt app trên điện thoại Android",
             "⌚ Kết nối Redmi Watch qua Mi Fitness",
             "🔔 Cài app ntfy để nhận thông báo",
-            "🎮 Bắt đầu sử dụng 14 chế độ trên đồng hồ"
+            "🎮 Bắt đầu sử dụng 15 chế độ & Game Hình Nền trên đồng hồ"
         )
         
         steps.forEachIndexed { index, step ->
@@ -183,7 +192,7 @@ class OnboardingActivity : AppCompatActivity() {
             SetupStep(
                 "4. Kết nối đồng hồ",
                 "1. Mở Mi Fitness → Đảm bảo đồng hồ đã ghép nối\n" +
-                "2. Vở Redmi Watch Hub → Tab \"Đồng hồ\"\n" +
+                "2. Mở Redmi Watch Hub → Tab \"Đồng hồ\"\n" +
                 "3. Bấm \"Bật\" để bắt đầu kết nối\n" +
                 "4. Mở màn hình Nhạc trên đồng hồ để test"
             )
@@ -202,6 +211,7 @@ class OnboardingActivity : AppCompatActivity() {
             Feature("🧭 Chỉ đường Maps", "Nhập địa điểm → nhận thông báo rẽ đường tiếng Việt qua ntfy."),
             Feature("🤖 AI Gemini", "Hỏi nhanh AI 2 nút, nhận câu trả lời chữ to qua ntfy."),
             Feature("💻 Điều khiển PC", "Xem CPU/RAM, điều khiển Slide, chạy 12 Macro Windows."),
+            Feature("🐉 Game Hình Nền 3 Nút", "Nuôi Rồng & Né Thiên Thạch điều khiển bằng Media Controller ngay trên hình nền đồng hồ."),
             Feature("🎮 Mini-game", "RPG, Flashcard, Tính nhẩm, Pomodoro — chơi trên cổ tay."),
             Feature("🎨 Tạo mặt đồng hồ", "Tạo VietQR, QR Wi-Fi, ảnh cá nhân → file .bin offline.")
         )

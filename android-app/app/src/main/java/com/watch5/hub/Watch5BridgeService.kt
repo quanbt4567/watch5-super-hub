@@ -7,28 +7,33 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
-import android.os.BatteryManager
+import android.content.pm.ServiceInfo
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.media.AudioAttributes
 import android.media.AudioFormat
-import android.media.AudioManager
 import android.media.AudioTrack
+import android.media.MediaMetadata
+import android.media.session.MediaController
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
+import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import android.os.SystemClock
 import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
 import android.view.KeyEvent
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import androidx.media.app.NotificationCompat.MediaStyle
 import androidx.media.session.MediaButtonReceiver
@@ -54,57 +59,106 @@ class Watch5BridgeService : Service() {
         const val ACTION_START = "com.watch5.hub.ACTION_START"
         const val ACTION_STOP = "com.watch5.hub.ACTION_STOP"
         const val ACTION_RECONNECT_SSE = "com.watch5.hub.ACTION_RECONNECT_SSE"
-        var instance: Watch5BridgeService? = null
+        @Volatile var instance: Watch5BridgeService? = null
 
         fun onListenerConnected() {
-            instance?.setupMediaControllerCallback()
+            instance?.let { svc ->
+                svc.mainHandler.post { svc.setupMediaControllerCallback() }
+            }
         }
 
         fun onListenerDisconnected() {
-            instance?.teardownMediaControllerCallback()
+            instance?.let { svc ->
+                svc.mainHandler.post { svc.teardownMediaControllerCallback() }
+            }
         }
     }
 
-    private var activeController: android.media.session.MediaController? = null
-    private var mediaControllerCallback: android.media.session.MediaController.Callback? = null
+    private var activeController: MediaController? = null
+    private var mediaControllerCallback: MediaController.Callback? = null
+    private var sessionsChangedListener: MediaSessionManager.OnActiveSessionsChangedListener? = null
+    private var lastPushedDisplay: WatchDisplay? = null
 
-    private fun setupMediaControllerCallback() {
-        try {
-            val msm = getSystemService(Context.MEDIA_SESSION_SERVICE) as? android.media.session.MediaSessionManager ?: return
-            val component = android.content.ComponentName(this, MusicNotificationListener::class.java)
-            val sessions = msm.getActiveSessions(component)
-            val controller = sessions.firstOrNull { it.packageName != packageName } ?: sessions.firstOrNull() ?: return
-            val mc = android.media.session.MediaController(this, controller.sessionToken)
-            val cb = object : android.media.session.MediaController.Callback() {
-                override fun onPlaybackStateChanged(state: android.media.session.PlaybackState?) {
-                    val playing = state?.state == android.media.session.PlaybackState.STATE_PLAYING
-                    val md = mc.metadata
-                    val title = md?.getString(MediaMetadataCompat.METADATA_KEY_TITLE) ?: WatchHubEngine.musicTitle
-                    val artist = md?.getString(MediaMetadataCompat.METADATA_KEY_ARTIST) ?: WatchHubEngine.musicArtist
+    private fun attachController(controller: MediaController) {
+        teardownControllerOnly()
+        val mc = MediaController(this, controller.sessionToken)
+        val cb = object : MediaController.Callback() {
+            override fun onPlaybackStateChanged(state: PlaybackState?) {
+                val playing = state?.state == PlaybackState.STATE_PLAYING
+                val md = mc.metadata
+                val title = md?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: WatchHubEngine.musicTitle
+                val artist = md?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: WatchHubEngine.musicArtist
+                WatchHubEngine.onMusicMetadataUpdate(title, artist, playing)
+            }
+
+            override fun onMetadataChanged(metadata: MediaMetadata?) {
+                val playing = mc.playbackState?.state == PlaybackState.STATE_PLAYING
+                val title = metadata?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: ""
+                val artist = metadata?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: ""
+                if (title.isNotBlank()) {
                     WatchHubEngine.onMusicMetadataUpdate(title, artist, playing)
                 }
             }
-            mc.registerCallback(cb)
-            activeController = mc
-            mediaControllerCallback = cb
-            val md = mc.metadata
-            val title = md?.getString(MediaMetadataCompat.METADATA_KEY_TITLE) ?: ""
-            val artist = md?.getString(MediaMetadataCompat.METADATA_KEY_ARTIST) ?: ""
-            val playing = mc.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING
-            if (title.isNotBlank()) WatchHubEngine.onMusicMetadataUpdate(title, artist, playing)
-            WatchHubEngine.addLog("MediaController callback dang ky: ${controller.packageName}")
+        }
+        mc.registerCallback(cb, mainHandler)
+        activeController = mc
+        mediaControllerCallback = cb
+
+        val md = mc.metadata
+        val title = md?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: ""
+        val artist = md?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: ""
+        val playing = mc.playbackState?.state == PlaybackState.STATE_PLAYING
+        if (title.isNotBlank()) WatchHubEngine.onMusicMetadataUpdate(title, artist, playing)
+        WatchHubEngine.addLog("MediaController callback dang ky: ${controller.packageName}")
+    }
+
+    private fun setupMediaControllerCallback() {
+        try {
+            val msm = getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager ?: return
+            val component = ComponentName(this, MusicNotificationListener::class.java)
+
+            if (sessionsChangedListener == null) {
+                val listener = MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
+                    val target = controllers?.firstOrNull { it.packageName != packageName }
+                    if (target != null && target.sessionToken != activeController?.sessionToken) {
+                        attachController(target)
+                    }
+                }
+                msm.addOnActiveSessionsChangedListener(listener, component, mainHandler)
+                sessionsChangedListener = listener
+            }
+
+            val sessions = msm.getActiveSessions(component)
+            val controller = sessions.firstOrNull { it.packageName != packageName } ?: return
+            if (controller.sessionToken != activeController?.sessionToken) {
+                attachController(controller)
+            }
+        } catch (_: SecurityException) {
+            // Notification Listener not granted yet; service still runs normally for all non-MUSIC_PASS modes
         } catch (e: Exception) {
             WatchHubEngine.addLog("Loi dang ky MediaController: ${e.message}")
         }
     }
 
-    private fun teardownMediaControllerCallback() {
+    private fun teardownControllerOnly() {
         try {
             val cb = mediaControllerCallback
             if (cb != null) activeController?.unregisterCallback(cb)
         } catch (_: Exception) {}
         activeController = null
         mediaControllerCallback = null
+    }
+
+    private fun teardownMediaControllerCallback() {
+        teardownControllerOnly()
+        try {
+            val l = sessionsChangedListener
+            if (l != null) {
+                val msm = getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
+                msm?.removeOnActiveSessionsChangedListener(l)
+            }
+        } catch (_: Exception) {}
+        sessionsChangedListener = null
     }
 
     private lateinit var mediaSession: MediaSessionCompat
@@ -137,11 +191,15 @@ class Watch5BridgeService : Service() {
         WatchHubEngine.updateLocation(loc.latitude, loc.longitude, loc.speed, delta)
     }
 
+    private val syncRunnable = Runnable {
+        if (!WatchHubEngine.isServiceRunning) return@Runnable
+        syncGpsState()
+        pushMetadataAndNotification(force = false)
+    }
+
     private val engineListener: () -> Unit = {
-        mainHandler.post {
-            syncGpsState()
-            pushMetadataAndNotification()
-        }
+        mainHandler.removeCallbacks(syncRunnable)
+        mainHandler.post(syncRunnable)
     }
 
     override fun onCreate() {
@@ -161,21 +219,29 @@ class Watch5BridgeService : Service() {
             mainHandler.post { dispatchPhoneMusicKey(btn) }
         }
 
-        startForeground(NOTIF_ID, buildMediaNotification(WatchHubEngine.getDisplay()))
-        pushMetadataAndNotification()
+        val notif = buildMediaNotification(WatchHubEngine.getDisplay())
+        val fgType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+        } else 0
+        ServiceCompat.startForeground(this, NOTIF_ID, notif, fgType)
+        pushMetadataAndNotification(force = true)
+
         try {
-            registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            ContextCompat.registerReceiver(
+                this,
+                batteryReceiver,
+                IntentFilter(Intent.ACTION_BATTERY_CHANGED),
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
             batteryReceiverRegistered = true
         } catch (_: Exception) {}
+
         startOneSecondTicker()
         startSseLoop()
         WatchHubEngine.addLog("Foreground MediaSession Service da khoi chay!")
 
-        // Đăng ký MediaController callback — thử ngay và retry sau 2s
-        // (NotificationListenerService có thể chưa kịp connect)
         mainHandler.post { setupMediaControllerCallback() }
-        mainHandler.postDelayed({ setupMediaControllerCallback() }, 2000L)
-        mainHandler.postDelayed({ setupMediaControllerCallback() }, 5000L)
+        mainHandler.postDelayed({ setupMediaControllerCallback() }, 2500L)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -186,16 +252,14 @@ class Watch5BridgeService : Service() {
         if (intent?.action == ACTION_RECONNECT_SSE) {
             startSseLoop()
         }
-        MediaButtonReceiver.handleIntent(mediaSession, intent)
+        if (intent?.action == Intent.ACTION_MEDIA_BUTTON) {
+            MediaButtonReceiver.handleIntent(mediaSession, intent)
+        }
         return START_STICKY
     }
 
     private fun setupMediaSession() {
         mediaSession = MediaSessionCompat(this, "Watch5SuperHubSession").apply {
-            setFlags(
-                MediaSessionCompat.FLAG_HANDLES_MEDIA_BUTTONS or
-                    MediaSessionCompat.FLAG_HANDLES_TRANSPORT_CONTROLS
-            )
             setCallback(object : MediaSessionCompat.Callback() {
                 override fun onMediaButtonEvent(mediaButtonEvent: Intent?): Boolean {
                     val event: KeyEvent? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -257,10 +321,10 @@ class Watch5BridgeService : Service() {
 
     private fun dispatchPhoneMusicKey(btn: String) {
         try {
-            val msm = getSystemService(Context.MEDIA_SESSION_SERVICE) as? android.media.session.MediaSessionManager ?: return
-            val component = android.content.ComponentName(this, MusicNotificationListener::class.java)
+            val msm = getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager ?: return
+            val component = ComponentName(this, MusicNotificationListener::class.java)
             val sessions = msm.getActiveSessions(component)
-            val controller = sessions.firstOrNull { it.packageName != packageName } ?: sessions.firstOrNull()
+            val controller = sessions.firstOrNull { it.packageName != packageName }
             if (controller == null) {
                 WatchHubEngine.musicLastAction = "Chưa có nhạc đang phát — mở app nhạc trước"
                 WatchHubEngine.addLog("Khong co MediaSession nao dang hoat dong")
@@ -274,22 +338,22 @@ class Watch5BridgeService : Service() {
                 "prev" -> tc.skipToPrevious()
                 "next" -> tc.skipToNext()
                 else -> {
-                    if (stateBefore == android.support.v4.media.session.PlaybackStateCompat.STATE_PLAYING) tc.pause() else tc.play()
+                    if (stateBefore == PlaybackState.STATE_PLAYING) tc.pause() else tc.play()
                 }
             }
-            // Re-query real state after a short delay so musicLastAction reflects truth
             mainHandler.postDelayed({
                 try {
-                    val mc = android.media.session.MediaController(this, controller.sessionToken)
+                    val mc = MediaController(this, controller.sessionToken)
                     val stateAfter = mc.playbackState?.state
                     val md = mc.metadata
-                    val title = md?.getString(MediaMetadataCompat.METADATA_KEY_TITLE) ?: ""
-                    val artist = md?.getString(MediaMetadataCompat.METADATA_KEY_ARTIST) ?: ""
-                    WatchHubEngine.onMusicMetadataUpdate(title, artist, stateAfter == android.support.v4.media.session.PlaybackStateCompat.STATE_PLAYING)
+                    val title = md?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: ""
+                    val artist = md?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: ""
+                    val isPlaying = stateAfter == PlaybackState.STATE_PLAYING
+                    WatchHubEngine.onMusicMetadataUpdate(title, artist, isPlaying)
                     WatchHubEngine.musicLastAction = when (btn) {
                         "prev" -> "Đã chuyển bài trước${if (title.isNotBlank()) ": $title" else ""}"
                         "next" -> "Đã chuyển bài tiếp${if (title.isNotBlank()) ": $title" else ""}"
-                        else -> if (stateAfter == android.support.v4.media.session.PlaybackStateCompat.STATE_PLAYING) "Đang phát${if (title.isNotBlank()) ": $title" else ""}" else "Đã tạm dừng${if (title.isNotBlank()) ": $title" else ""}"
+                        else -> if (isPlaying) "Đang phát${if (title.isNotBlank()) ": $title" else ""}" else "Đã tạm dừng${if (title.isNotBlank()) ": $title" else ""}"
                     }
                     WatchHubEngine.addLog("MediaController: $btn -> ${controller.packageName} -> $stateAfter")
                     WatchHubEngine.notifyChanged()
@@ -297,12 +361,16 @@ class Watch5BridgeService : Service() {
                     WatchHubEngine.musicLastAction = when (btn) {
                         "prev" -> "Đã chuyển bài trước"
                         "next" -> "Đã chuyển bài tiếp"
-                        else -> if (stateBefore == android.support.v4.media.session.PlaybackStateCompat.STATE_PLAYING) "Đã tạm dừng" else "Đã phát"
+                        else -> if (stateBefore == PlaybackState.STATE_PLAYING) "Đã tạm dừng" else "Đã phát"
                     }
                     WatchHubEngine.addLog("Loi kiem tra trang thai nhac sau lenh: ${e.message}")
                     WatchHubEngine.notifyChanged()
                 }
             }, 400L)
+        } catch (_: SecurityException) {
+            WatchHubEngine.musicLastAction = "Cần cấp quyền Truy cập thông báo (Cài đặt → Cấp quyền đầy đủ)"
+            WatchHubEngine.addLog("Thieu quyen NotificationListener khi dieu khien nhac")
+            WatchHubEngine.notifyChanged()
         } catch (e: Exception) {
             WatchHubEngine.addLog("Loi dieu khien nhac DT: ${e.message}")
         }
@@ -315,13 +383,12 @@ class Watch5BridgeService : Service() {
         WatchHubEngine.handleButton(btn, src)
     }
 
-    // Brief PAUSED -> PLAYING transition keeps Redmi Watch 5 Active & Gadgetbridge/Mi Fitness 100% synced
     private fun pulsePlaybackState() {
         mediaSession.setPlaybackState(buildPlaybackState(PlaybackStateCompat.STATE_PAUSED))
         mainHandler.postDelayed({
             if (WatchHubEngine.isServiceRunning) {
                 mediaSession.setPlaybackState(buildPlaybackState(PlaybackStateCompat.STATE_PLAYING))
-                pushMetadataAndNotification()
+                pushMetadataAndNotification(force = true)
             }
         }, 180L)
     }
@@ -339,11 +406,10 @@ class Watch5BridgeService : Service() {
             .build()
     }
 
-    // Ultra-tiny inaudible 1-LSB PCM AudioTrack anchors Android's active MediaSession focus with screen OFF
     private fun startSilentAudioAnchor() {
         try {
             val sampleRate = 8000
-            val frames = sampleRate * 4 // 4 seconds loop
+            val frames = sampleRate * 4
             val pcm = ShortArray(frames) { i -> if (i % 2 == 0) 1 else -1 }
             val track = AudioTrack.Builder()
                 .setAudioAttributes(
@@ -372,9 +438,12 @@ class Watch5BridgeService : Service() {
         }
     }
 
-    private fun pushMetadataAndNotification() {
+    private fun pushMetadataAndNotification(force: Boolean = false) {
         if (!::mediaSession.isInitialized) return
         val disp = WatchHubEngine.getDisplay()
+        if (!force && disp == lastPushedDisplay) return
+        lastPushedDisplay = disp
+
         syncNonce = (syncNonce + 1) % 2
         val artist = if (syncNonce == 1) "${disp.artist} " else disp.artist
 
@@ -432,9 +501,7 @@ class Watch5BridgeService : Service() {
                 .setAutoCancel(true)
                 .build()
             nm.notify(++alertNotifSeq, n)
-        } catch (_: Exception) {
-            // ignore if POST_NOTIFICATIONS not granted
-        }
+        } catch (_: Exception) {}
     }
 
     private fun createNotificationChannels() {
@@ -462,12 +529,15 @@ class Watch5BridgeService : Service() {
     private fun startSseLoop() {
         sseJob?.cancel()
         sseJob = serviceScope.launch {
+            var retryDelayMs = 4000L
             while (isActive) {
-                val baseUrl = WatchHubEngine.pcUrl
-                if (!baseUrl.startsWith("http")) {
-                    WatchHubEngine.pcConnected = false
-                    WatchHubEngine.notifyChanged()
-                    delay(5000L)
+                val baseUrl = WatchHubEngine.pcUrl.trim().trimEnd('/')
+                if (!baseUrl.startsWith("http://") && !baseUrl.startsWith("https://")) {
+                    if (WatchHubEngine.pcConnected) {
+                        WatchHubEngine.pcConnected = false
+                        WatchHubEngine.notifyChanged()
+                    }
+                    delay(10_000L)
                     continue
                 }
                 var conn: HttpURLConnection? = null
@@ -477,6 +547,7 @@ class Watch5BridgeService : Service() {
                     conn.readTimeout = 30_000
                     conn.setRequestProperty("Accept", "text/event-stream")
                     BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { reader ->
+                        retryDelayMs = 4000L
                         var currentEvent = "message"
                         while (isActive) {
                             val line = reader.readLine() ?: break
@@ -493,10 +564,11 @@ class Watch5BridgeService : Service() {
                         WatchHubEngine.pcConnected = false
                         WatchHubEngine.notifyChanged()
                     }
+                    retryDelayMs = (retryDelayMs * 2).coerceAtMost(30_000L)
                 } finally {
                     conn?.disconnect()
                 }
-                delay(4000L)
+                delay(retryDelayMs)
             }
         }
     }
@@ -508,7 +580,6 @@ class Watch5BridgeService : Service() {
             val hasPerm = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
             if (hasPerm) {
                 try {
-                    // Seed last known location immediately for instant Navigation routing
                     val known = lm.getLastKnownLocation(LocationManager.GPS_PROVIDER)
                         ?: lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
                     if (known != null) {
@@ -534,6 +605,7 @@ class Watch5BridgeService : Service() {
 
     override fun onDestroy() {
         instance = null
+        mainHandler.removeCallbacksAndMessages(null)
         teardownMediaControllerCallback()
         try {
             if (batteryReceiverRegistered) {

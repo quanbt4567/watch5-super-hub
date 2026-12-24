@@ -11,6 +11,8 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
@@ -43,6 +45,11 @@ class MainActivity : AppCompatActivity() {
     private var downloadDialogBar: ProgressBar? = null
     private var downloadDialogText: TextView? = null
     private var pendingStartAfterListenerGrant = false
+    private val uiHandler = Handler(Looper.getMainLooper())
+    private var lastQuickStripMode: WatchMode? = null
+    private val renderRunnable = Runnable {
+        if (!isFinishing && !isDestroyed) renderAll()
+    }
 
     private data class AppTileMeta(
         val mode: WatchMode,
@@ -60,6 +67,7 @@ class MainActivity : AppCompatActivity() {
 
     private val appTiles by lazy {
         listOf(
+            AppTileMeta(WatchMode.WATCHFACE_GAME, "Game Hình Nền", "Nuôi Rồng & Né Thiên Thạch qua Media Controller", R.drawable.ic_nav_faces, "#BAFB66"),
             AppTileMeta(WatchMode.AI_FEED, "AI & Tin nhanh", "2 nút hỏi nhanh → ntfy chữ to", R.drawable.ic_app_ai, "#22D3EE"),
             AppTileMeta(WatchMode.MUSIC_PASS, "Nhạc điện thoại", "Điều khiển Spotify / YT Music gốc", R.drawable.ic_app_music, "#F43F5E"),
             AppTileMeta(WatchMode.NAVIGATION, "Chỉ đường Maps", "Báo sắp rẽ tiếng Việt qua ntfy", R.drawable.ic_app_nav, "#10B981"),
@@ -97,16 +105,6 @@ class MainActivity : AppCompatActivity() {
     private val notifPermLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { /* optional */ }
-
-    private val multiPermLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { results ->
-        results.forEach { (perm, granted) ->
-            if (!granted) {
-                WatchHubEngine.addLog("Perm denied: $perm")
-            }
-        }
-    }
 
     private var pendingQrScanCallback: ((String) -> Unit)? = null
     private val qrImagePickerLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -155,13 +153,20 @@ class MainActivity : AppCompatActivity() {
                 }
                 val scaled = if (bitmap.width > 1024 || bitmap.height > 1024) {
                     val ratio = minOf(1024f / bitmap.width, 1024f / bitmap.height)
-                    android.graphics.Bitmap.createScaledBitmap(bitmap, (bitmap.width * ratio).toInt(), (bitmap.height * ratio).toInt(), true)
+                    android.graphics.Bitmap.createScaledBitmap(
+                        bitmap,
+                        (bitmap.width * ratio).toInt().coerceAtLeast(1),
+                        (bitmap.height * ratio).toInt().coerceAtLeast(1),
+                        true
+                    )
                 } else bitmap
                 val baos = java.io.ByteArrayOutputStream()
                 scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, baos)
+                if (scaled !== bitmap) scaled.recycle()
                 val base64 = android.util.Base64.encodeToString(baos.toByteArray(), android.util.Base64.NO_WRAP)
-                runOnUiThread {
-                    WatchHubEngine.analyzeTimetableImage(base64) { entries, error ->
+                WatchHubEngine.analyzeTimetableImage(base64) { entries, error ->
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
                         if (error != null) {
                             Toast.makeText(this, error, Toast.LENGTH_LONG).show()
                         } else if (entries != null) {
@@ -170,15 +175,18 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             } catch (e: Exception) {
-                runOnUiThread { Toast.makeText(this, "Lỗi đọc ảnh: ${e.message}", Toast.LENGTH_LONG).show() }
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        Toast.makeText(this, "Lỗi đọc ảnh: ${e.message}", Toast.LENGTH_LONG).show()
+                    }
+                }
             }
         }.start()
     }
 
     private fun showTimetablePreviewDialog(entries: List<TimetableEntry>) {
-        val days = arrayOf("CN", "T2", "T3", "T4", "T5", "T6", "T7")
         val lines = entries.joinToString("\n") { e ->
-            val dow = if (e.dayOfWeek == 8) "CN" else "T${e.dayOfWeek - 1}"
+            val dow = WatchHubEngine.dayOfWeekLabel(e.dayOfWeek)
             "$dow ${String.format(Locale.US, "%02d:%02d", e.hour, e.minute)} — ${e.subject}${if (e.room.isNotBlank()) " (${e.room})" else ""}"
         }
         AlertDialog.Builder(this)
@@ -226,7 +234,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private val uiListener: () -> Unit = {
-        runOnUiThread { renderAll() }
+        uiHandler.removeCallbacks(renderRunnable)
+        uiHandler.postDelayed(renderRunnable, 60L)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -259,12 +268,9 @@ class MainActivity : AppCompatActivity() {
             notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
 
-        // Request remaining permissions needed for watch face & bridge service
-        requestFullPermissions()
-
         // Init Settings inputs & version badge
         val ver = AppUpdater.getCurrentVersionName(this)
-        b.tvSubtitle.text = "Redmi Watch 5 Active • v$ver"
+        b.tvSubtitle.text = "${WatchHubEngine.watchModel.label} • v$ver"
         b.tvAppVersion.text = "v$ver"
         b.etPcUrl.setText(WatchHubEngine.pcUrl)
         b.etGeminiKey.setText(WatchHubEngine.geminiApiKey)
@@ -277,11 +283,16 @@ class MainActivity : AppCompatActivity() {
         // Show "What's New" once per new version after user updates
         showWhatNewDialogIfNeeded(ver)
 
-        // Model preset buttons
-        b.btnModelHelium.setOnClickListener { b.etGeminiModel.setText("gemini-helium") }
-        b.btnModelFlash.setOnClickListener { b.etGeminiModel.setText("gemini-3.8-flash") }
-        b.btnModelNanoBanana.setOnClickListener { b.etGeminiModel.setText("gemini-nano-banana-3") }
+        // Model preset buttons (active Gemini API models)
+        b.btnModelHelium.setOnClickListener { b.etGeminiModel.setText("gemini-3.8-flash") }
+        b.btnModelFlash.setOnClickListener { b.etGeminiModel.setText("gemini-3.6-flash") }
+        b.btnModelNanoBanana.setOnClickListener { b.etGeminiModel.setText("gemini-3.5-flash-lite") }
         b.swFc2Btn.isChecked = WatchHubEngine.fcPrevFlips
+
+        // Interactive Watchface Canvas tap callback
+        b.watchfaceGameCanvas.onWatchfaceTap = {
+            WatchHubEngine.petDragonOnWatchface()
+        }
 
         // Bottom Navigation (5 Tabs)
         b.bottomNav.setOnItemSelectedListener { item ->
@@ -290,7 +301,14 @@ class MainActivity : AppCompatActivity() {
             b.pageFaces.visibility = if (item.itemId == R.id.nav_faces) View.VISIBLE else View.GONE
             b.pagePc.visibility = if (item.itemId == R.id.nav_pc) View.VISIBLE else View.GONE
             b.pageSettings.visibility = if (item.itemId == R.id.nav_settings) View.VISIBLE else View.GONE
-            if (item.itemId == R.id.nav_faces) renderWatchfacesTab()
+            when (item.itemId) {
+                R.id.nav_apps -> renderAppsBentoGrid()
+                R.id.nav_faces -> renderWatchfacesTab()
+                R.id.nav_settings -> {
+                    renderRemindersCard()
+                    renderBatteryAndTimetableUi()
+                }
+            }
             true
         }
         b.btnRefreshFaces.setOnClickListener {
@@ -306,10 +324,17 @@ class MainActivity : AppCompatActivity() {
             if (WatchHubEngine.isServiceRunning) {
                 stopService(Intent(this, Watch5BridgeService::class.java))
             } else {
-                // Kiểm tra Notification Listener trước khi bắt đầu service (cần cho nhạc passthrough)
                 if (!isNotificationListenerEnabled()) {
-                    Toast.makeText(this, "Cần bật Lắng nghe thông báo để nhạc hiện lên đồng hồ. Đang mở Cài đặt...", Toast.LENGTH_LONG).show()
-                    openNotificationListenerSettings()
+                    AlertDialog.Builder(this)
+                        .setTitle("Bật Truy cập thông báo (Khuyên dùng)")
+                        .setMessage("Cấp quyền Truy cập thông báo giúp chế độ Nhạc điện thoại đọc tên bài hát & điều khiển Spotify/YouTube Music. Các chế độ khác (Game Hình Nền, RPG, AI, Maps...) vẫn chạy bình thường ngay cả khi bỏ qua.")
+                        .setPositiveButton("Mở Cài đặt") { _, _ -> openNotificationListenerSettings() }
+                        .setNeutralButton("Bật kết nối ngay") { _, _ ->
+                            val i = Intent(this, Watch5BridgeService::class.java).apply { action = Watch5BridgeService.ACTION_START }
+                            ContextCompat.startForegroundService(this, i)
+                        }
+                        .setNegativeButton("Hủy", null)
+                        .show()
                     return@OnClickListener
                 }
                 val i = Intent(this, Watch5BridgeService::class.java).apply { action = Watch5BridgeService.ACTION_START }
@@ -397,6 +422,9 @@ class MainActivity : AppCompatActivity() {
         b.swNtfyPushAll.setOnCheckedChangeListener { _, checked ->
             WatchHubEngine.saveNtfySettings(b.etNtfyTopic.text.toString(), checked)
         }
+        b.btnPermissionCenter.setOnClickListener {
+            startActivity(Intent(this, PermissionCenterActivity::class.java))
+        }
         b.btnAddReminder.setOnClickListener { showAddReminderDialog() }
         b.swBatteryAlert.isChecked = WatchHubEngine.batteryAlertEnabled
         b.swBatteryAlert.setOnCheckedChangeListener { _, checked ->
@@ -471,22 +499,6 @@ class MainActivity : AppCompatActivity() {
         ViewCompat.requestApplyInsets(b.rootContainer)
     }
 
-    private fun requestFullPermissions() {
-        val perms = mutableListOf<String>()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) perms.add(Manifest.permission.POST_NOTIFICATIONS)
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.FOREGROUND_SERVICE) != PackageManager.PERMISSION_GRANTED) {
-            perms.add(Manifest.permission.FOREGROUND_SERVICE)
-        }
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.WAKE_LOCK) != PackageManager.PERMISSION_GRANTED) {
-            perms.add(Manifest.permission.WAKE_LOCK)
-        }
-        if (perms.isNotEmpty()) {
-            multiPermLauncher.launch(perms.toTypedArray())
-        }
-    }
-
     private fun isNotificationListenerEnabled(): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR2) {
             android.provider.Settings.Secure.getString(
@@ -537,7 +549,15 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStop() {
         WatchHubEngine.removeListener(uiListener)
+        uiHandler.removeCallbacks(renderRunnable)
         super.onStop()
+    }
+
+    override fun onDestroy() {
+        uiHandler.removeCallbacksAndMessages(null)
+        downloadDialog?.dismiss()
+        downloadDialog = null
+        super.onDestroy()
     }
 
     private fun setPcProfile(profile: String) {
@@ -644,6 +664,14 @@ class MainActivity : AppCompatActivity() {
         b.tvWatchTitle.text = disp.title
         b.tvWatchArtist.text = disp.artist
 
+        // Toggle live interactive Watchface Game Canvas inside the watch bezel
+        val showWfCanvas = WatchHubEngine.mode == WatchMode.WATCHFACE_GAME &&
+            !WatchHubEngine.wristMenuOpen &&
+            WatchHubEngine.activeApproval == null
+        b.watchfaceGameCanvas.visibility = if (showWfCanvas) View.VISIBLE else View.GONE
+        b.watchTextDisplay.visibility = if (showWfCanvas) View.GONE else View.VISIBLE
+        if (showWfCanvas) b.watchfaceGameCanvas.invalidate()
+
         // Approval Banner
         val req = WatchHubEngine.activeApproval
         if (req != null) {
@@ -667,16 +695,25 @@ class MainActivity : AppCompatActivity() {
             b.etNtfyTopic.setText(WatchHubEngine.ntfyTopic)
         }
 
-        renderQuickModeStrip()
-        renderActiveModeCard()
-        renderAppsBentoGrid()
-        renderWatchfacesTab()
-        renderRemindersCard()
-        renderBatteryAndTimetableUi()
-
-        // Logs
-        b.tvLogs.text = synchronized(WatchHubEngine.logs) {
-            WatchHubEngine.logs.take(15).joinToString("\n").ifBlank { "Chưa có sự kiện nào." }
+        if (lastQuickStripMode != WatchHubEngine.mode || b.quickModeStrip.childCount == 0) {
+            lastQuickStripMode = WatchHubEngine.mode
+            renderQuickModeStrip()
+        }
+        if (b.pageWatch.visibility == View.VISIBLE) {
+            renderActiveModeCard()
+        }
+        if (b.pageApps.visibility == View.VISIBLE) {
+            renderAppsBentoGrid()
+        }
+        if (b.pageFaces.visibility == View.VISIBLE) {
+            renderWatchfacesTab()
+        }
+        if (b.pageSettings.visibility == View.VISIBLE) {
+            renderRemindersCard()
+            renderBatteryAndTimetableUi()
+            b.tvLogs.text = synchronized(WatchHubEngine.logs) {
+                WatchHubEngine.logs.take(15).joinToString("\n").ifBlank { "Chưa có sự kiện nào." }
+            }
         }
     }
 
@@ -975,7 +1012,11 @@ class MainActivity : AppCompatActivity() {
                     val q = Uri.encode(WatchHubEngine.navDestination.ifBlank { "Ho Chi Minh" })
                     val intent = Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=$q"))
                     runCatching { startActivity(intent) }.onFailure {
-                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://maps.google.com/?q=$q")))
+                        runCatching {
+                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://maps.google.com/?q=$q")))
+                        }.onFailure {
+                            Toast.makeText(this@MainActivity, "Không tìm thấy ứng dụng bản đồ hoặc trình duyệt.", Toast.LENGTH_SHORT).show()
+                        }
                     }
                 })
                 box.addView(row)
@@ -983,7 +1024,7 @@ class MainActivity : AppCompatActivity() {
 
             WatchMode.MUSIC_PASS -> {
                 box.addView(makeCardHeader("Nhạc điện thoại (Tính năng gốc)", "Spotify • YouTube Music • Zing MP3 • TikTok", R.drawable.ic_app_music, "#F43F5E"))
-                box.addView(makeGuideBar("⏮ Bài trước  •  ⏯ Phát / Dừng  •  ⏭ Bài tiếp  •  Bấm 4 lần ⏯ về Menu"))
+                box.addView(makeGuideBar("⏮ Bài trước  •  ⏯ Phát / Dừng  •  ⏭ Bài tiếp  •  Bấm 5 lần ⏯ về Menu"))
                 val status = if (WatchHubEngine.musicPlaying) "▶ Đang phát" else "⏸ Tạm dừng"
                 val nowPlaying = if (WatchHubEngine.musicTitle.isNotBlank()) {
                     "Đang phát: ${WatchHubEngine.musicTitle} — ${WatchHubEngine.musicArtist} ($status)"
@@ -1020,6 +1061,65 @@ class MainActivity : AppCompatActivity() {
                 val r2 = makeRow()
                 r2.addView(makeBtn("Sửa dàn ý & Đồng bộ Slide PC", false) { showTeleprompterEditorDialog() })
                 box.addView(r2)
+            }
+
+            WatchMode.WATCHFACE_GAME -> {
+                val isDodge = WatchHubEngine.wfGameSubMode == "dodge"
+                if (!isDodge) {
+                    val stage = WatchHubEngine.getPetStage()
+                    val stageName = WatchHubEngine.getPetStageName(stage)
+                    val xpTarget = WatchHubEngine.getPetXpTarget()
+                    val xpPct = (WatchHubEngine.wfPetXp * 100 / xpTarget.coerceAtLeast(1)).coerceIn(0, 100)
+                    box.addView(makeCardHeader("Game Hình Nền: ${WatchHubEngine.wfPetName}", "LV${WatchHubEngine.wfPetLevel} • $stageName • ${WatchHubEngine.wfPetCoins} Xu", R.drawable.ic_nav_faces, "#BAFB66"))
+                    box.addView(makeGuideBar("Media Controller: ⏮ Cho ăn  •  ⏯ Chơi/Luyện  •  ⏭ Ngủ  •  Chạm hình nền để vuốt ve!"))
+                    box.addView(makeRoundedBar("Độ no (Đói)", "${WatchHubEngine.wfPetHunger}%", WatchHubEngine.wfPetHunger, R.drawable.bg_progress_green))
+                    box.addView(makeRoundedBar("Độ vui", "${WatchHubEngine.wfPetHappy}%", WatchHubEngine.wfPetHappy, R.drawable.bg_progress_green))
+                    box.addView(makeRoundedBar("Năng lượng", "${WatchHubEngine.wfPetEnergy}%", WatchHubEngine.wfPetEnergy, R.drawable.bg_progress_red))
+                    box.addView(makeRoundedBar("Kinh nghiệm LV${WatchHubEngine.wfPetLevel}", "${WatchHubEngine.wfPetXp} / $xpTarget XP", xpPct, R.drawable.bg_progress_green))
+                    box.addView(makeSubText(WatchHubEngine.wfPetLastMsg, getColor(R.color.cyan)))
+
+                    val r1 = makeRow()
+                    r1.addView(makeBtn("⏮ Cho ăn", false) { WatchHubEngine.handleButton("prev", "app") })
+                    r1.addView(makeBtn("⏯ Chơi/Luyện", true) { WatchHubEngine.handleButton("center", "app") })
+                    r1.addView(makeBtn("⏭ Ngủ", false) { WatchHubEngine.handleButton("next", "app") })
+                    box.addView(r1)
+
+                    val r2 = makeRow()
+                    r2.addView(makeBtn("Xuất hình nền đồng hồ (.bin)", true) {
+                        val isLite = WatchHubEngine.watchModel == WatchDeviceModel.RW5L
+                        val bmp = Gen2WatchfaceStudio.renderPetWatchfaceBitmap(
+                            isLite = isLite,
+                            petName = WatchHubEngine.wfPetName,
+                            level = WatchHubEngine.wfPetLevel,
+                            stage = stage,
+                            stageName = stageName,
+                            hunger = WatchHubEngine.wfPetHunger,
+                            happy = WatchHubEngine.wfPetHappy,
+                            energy = WatchHubEngine.wfPetEnergy,
+                            dodgeBest = WatchHubEngine.wfDodgeBest
+                        )
+                        showWatchfaceExportDialog(bmp, "${WatchHubEngine.wfPetName} LV${WatchHubEngine.wfPetLevel}", "CyberPet_LV${WatchHubEngine.wfPetLevel}.bin", isLite)
+                    })
+                    box.addView(r2)
+
+                    val r3 = makeRow()
+                    r3.addView(makeBtn("Đổi sang Né Thiên Thạch", false) { WatchHubEngine.setWatchfaceGameSubMode("dodge") })
+                    r3.addView(makeBtn("Đổi tên", false) { showRenamePetDialog() })
+                    r3.addView(makeBtn("Ấp lại", false) { WatchHubEngine.resetWatchfaceGame() })
+                    box.addView(r3)
+                } else {
+                    box.addView(makeCardHeader("Game Hình Nền: Né Thiên Thạch", "Điểm: ${WatchHubEngine.wfDodgeScore} • Kỷ lục: ${WatchHubEngine.wfDodgeBest} • Tia laser: ${WatchHubEngine.wfDodgeBlasts}/3", R.drawable.ic_nav_faces, "#6DE4F5"))
+                    box.addView(makeGuideBar("Media Controller: ⏮ Sang Trái  •  ⏯ Bắn Laser / Chơi lại  •  ⏭ Sang Phải"))
+                    box.addView(makeSubText(WatchHubEngine.wfDodgeLastMsg, getColor(R.color.cyan)))
+                    val r1 = makeRow()
+                    r1.addView(makeBtn("⏮ Trái", false) { WatchHubEngine.handleButton("prev", "app") })
+                    r1.addView(makeBtn(if (WatchHubEngine.wfDodgeRunning) "⏯ Bắn Laser (${WatchHubEngine.wfDodgeBlasts})" else "⏯ Bắt đầu", true) { WatchHubEngine.handleButton("center", "app") })
+                    r1.addView(makeBtn("⏭ Phải", false) { WatchHubEngine.handleButton("next", "app") })
+                    box.addView(r1)
+                    val r2 = makeRow()
+                    r2.addView(makeBtn("Về chế độ Nuôi Rồng Hình Nền", false) { WatchHubEngine.setWatchfaceGameSubMode("pet") })
+                    box.addView(r2)
+                }
             }
         }
     }
@@ -1219,35 +1319,29 @@ class MainActivity : AppCompatActivity() {
                 WatchHubEngine.startNavigation(input.text.toString(), this)
             }
             .setNeutralButton("📋 Copy từ Google Maps / Clipboard") { _, _ ->
-                Thread {
-                    try {
-                        val clip = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                        val clipText = clip?.primaryClip?.getItemAt(0)?.text?.toString() ?: ""
-                        runOnUiThread {
-                            if (clipText.isBlank()) {
-                                Toast.makeText(this, "Không tìm thấy địa chỉ nào trong Clipboard!", Toast.LENGTH_LONG).show()
-                                AlertDialog.Builder(this)
-                                    .setTitle("Không có dữ liệu trong Clipboard")
-                                    .setMessage("Hãy mở Google Maps hoặc Maps trên điện thoại, chọn điểm đến và bấm \"Chia sẻ\" -> \"Sao chép địa chỉ\" (Copy address) rồi quay lại app này bấm nút \"Tải & Cài\" này nhé!")
-                                    .show()
-                            } else {
-                                input.setText(clipText)
-                                Toast.makeText(this, "Đã nạp địa chỉ từ Clipboard: $clipText", Toast.LENGTH_SHORT).show()
-                                // Start navigation immediately
-                                if (!WatchHubEngine.isServiceRunning) {
-                                    val i = Intent(this, Watch5BridgeService::class.java).apply { action = Watch5BridgeService.ACTION_START }
-                                    ContextCompat.startForegroundService(this, i)
-                                }
-                                WatchHubEngine.selectMode(WatchMode.NAVIGATION, announce = false)
-                                WatchHubEngine.startNavigation(clipText, this)
-                            }
+                try {
+                    val clip = getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                    val clipText = clip?.primaryClip?.getItemAt(0)?.text?.toString()?.trim() ?: ""
+                    if (clipText.isBlank()) {
+                        Toast.makeText(this, "Không tìm thấy địa chỉ nào trong Clipboard!", Toast.LENGTH_LONG).show()
+                        AlertDialog.Builder(this)
+                            .setTitle("Không có dữ liệu trong Clipboard")
+                            .setMessage("Hãy mở Google Maps, chọn điểm đến và bấm \"Chia sẻ\" -> \"Sao chép địa chỉ\" rồi quay lại bấm nút \"Copy từ Clipboard\" này nhé!")
+                            .setPositiveButton("Đã hiểu", null)
+                            .show()
+                    } else {
+                        input.setText(clipText)
+                        Toast.makeText(this, "Đã nạp địa chỉ từ Clipboard: $clipText", Toast.LENGTH_SHORT).show()
+                        if (!WatchHubEngine.isServiceRunning) {
+                            val i = Intent(this, Watch5BridgeService::class.java).apply { action = Watch5BridgeService.ACTION_START }
+                            ContextCompat.startForegroundService(this, i)
                         }
-                    } catch (e: Exception) {
-                        runOnUiThread {
-                            Toast.makeText(this, "Lỗi đọc Clipboard: ${e.message}", Toast.LENGTH_LONG).show()
-                        }
+                        WatchHubEngine.selectMode(WatchMode.NAVIGATION, announce = false)
+                        WatchHubEngine.startNavigation(clipText, this)
                     }
-                }.start()
+                } catch (e: Exception) {
+                    Toast.makeText(this, "Lỗi đọc Clipboard: ${e.message}", Toast.LENGTH_LONG).show()
+                }
             }
             .setNegativeButton("Hủy", null)
             .show()
@@ -1266,7 +1360,10 @@ class MainActivity : AppCompatActivity() {
             .setTitle("Thêm lịch nhắc tự động (ntfy)")
             .setView(wrap)
             .setPositiveButton("Lưu lịch") { _, _ ->
-                WatchHubEngine.addReminder(etTime.text.toString(), etTitle.text.toString(), etMsg.text.toString(), true)
+                val ok = WatchHubEngine.addReminder(etTime.text.toString(), etTitle.text.toString(), etMsg.text.toString(), true)
+                if (!ok) {
+                    Toast.makeText(this, "Giờ không hợp lệ! Hãy nhập dạng HH:MM (VD: 08:30 hoặc 20:00).", Toast.LENGTH_LONG).show()
+                }
             }
             .setNegativeButton("Hủy", null)
             .show()
@@ -1434,7 +1531,10 @@ class MainActivity : AppCompatActivity() {
                     textSize = 12f
                     setTypeface(null, Typeface.BOLD)
                     setPadding(dp(10), dp(6), dp(10), dp(6))
-                    setOnClickListener { WatchHubEngine.toggleReminder(r.id); Toast.makeText(context, if (r.enabled) "Đã tắt nhắc" else "Đã bật nhắc", Toast.LENGTH_SHORT).show() }
+                    setOnClickListener {
+                        WatchHubEngine.toggleReminder(r.id)
+                        Toast.makeText(context, if (r.enabled) "Đã bật nhắc" else "Đã tắt nhắc", Toast.LENGTH_SHORT).show()
+                    }
                 })
                 addView(TextView(context).apply {
                     text = "Xóa"
@@ -1679,27 +1779,34 @@ class MainActivity : AppCompatActivity() {
         Thread {
             val scaled = if (sourcePhoto.width > 1024 || sourcePhoto.height > 1024) {
                 val ratio = minOf(1024f / sourcePhoto.width, 1024f / sourcePhoto.height)
-                android.graphics.Bitmap.createScaledBitmap(sourcePhoto, (sourcePhoto.width * ratio).toInt(), (sourcePhoto.height * ratio).toInt(), true)
+                android.graphics.Bitmap.createScaledBitmap(
+                    sourcePhoto,
+                    (sourcePhoto.width * ratio).toInt().coerceAtLeast(1),
+                    (sourcePhoto.height * ratio).toInt().coerceAtLeast(1),
+                    true
+                )
             } else sourcePhoto
             val baos = java.io.ByteArrayOutputStream()
             scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, baos)
+            if (scaled !== sourcePhoto) scaled.recycle()
             val base64 = android.util.Base64.encodeToString(baos.toByteArray(), android.util.Base64.NO_WRAP)
-            runOnUiThread {
-                WatchHubEngine.analyzeTimetableImage(base64) { entries, error ->
-                    runOnUiThread {
-                        if (error != null || entries.isNullOrEmpty()) {
-                            Toast.makeText(this, error ?: "Không đọc được môn học nào — thử ảnh rõ hơn.", Toast.LENGTH_LONG).show()
-                            return@runOnUiThread
-                        }
-                        Toast.makeText(this, "AI tìm thấy ${entries.size} môn — đang render bảng TKB...", Toast.LENGTH_SHORT).show()
-                        val isLite = WatchHubEngine.watchModel == WatchDeviceModel.RW5L
-                        Thread {
-                            val rendered = Gen2WatchfaceStudio.renderTimetableWatchfaceBitmap(isLite, entries)
-                            runOnUiThread {
+            WatchHubEngine.analyzeTimetableImage(base64) { entries, error ->
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (error != null || entries.isNullOrEmpty()) {
+                        Toast.makeText(this, error ?: "Không đọc được môn học nào — thử ảnh rõ hơn.", Toast.LENGTH_LONG).show()
+                        return@runOnUiThread
+                    }
+                    Toast.makeText(this, "AI tìm thấy ${entries.size} môn — đang render bảng TKB...", Toast.LENGTH_SHORT).show()
+                    val isLite = WatchHubEngine.watchModel == WatchDeviceModel.RW5L
+                    Thread {
+                        val rendered = Gen2WatchfaceStudio.renderTimetableWatchfaceBitmap(isLite, entries)
+                        runOnUiThread {
+                            if (!isFinishing && !isDestroyed) {
                                 showWatchfaceExportDialog(rendered, "MyTimetableAI", "TimetableAI_Watch5.bin", isLite)
                             }
-                        }.start()
-                    }
+                        }
+                    }.start()
                 }
             }
         }.start()
@@ -1936,22 +2043,30 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun showRenamePetDialog() {
+        val input = EditText(this).apply {
+            hint = "Nhập tên Rồng của bạn"
+            setText(WatchHubEngine.wfPetName)
+            setPadding(dp(18), dp(16), dp(18), dp(16))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Đổi tên Rồng Hình Nền")
+            .setView(input)
+            .setPositiveButton("Lưu") { _, _ ->
+                WatchHubEngine.renameWatchfacePet(input.text.toString())
+            }
+            .setNegativeButton("Hủy", null)
+            .show()
+    }
+
     private fun showWhatNewDialogIfNeeded(currentVer: String) {
         val prefs = getSharedPreferences("watch5_hub_prefs", Context.MODE_PRIVATE)
         val lastShown = prefs.getString("last_shown_version", "")
         if (lastShown == currentVer) return
         prefs.edit().putString("last_shown_version", currentVer).apply()
 
-        // Build changelog from release notes if available, otherwise default
         val notes = AppUpdater.latestRelease?.notes?.trim()
-            ?.ifBlank {
-                """- Sửa lỗi AI đọc ảnh thời khóa biểu: tự dùng model đang chọn trong Cài đặt (mặc định gemini-2.0-flash hỗ trợ đọc ảnh)
-- Báo lỗi rõ ràng nếu model không hỗ trợ đọc ảnh, nhắn đổi sang gemini-2.0-flash
-- Thêm preset model nhanh: gemini-helium / gemini-3.8-flash / gemini-nano-banana-3
-- Nhạc điện thoại: xác thực lại trạng thái phát/tắt sau mỗi lệnh (không đoán), hiển thị tên bài/ca sĩ thật
-- Yêu cầu full quyền runtime: thông báo, foreground service, wake lock, lắng nghe thông báo (nhạc)
-- Thêm lịch sử bản cập nhật (What's New) hiển thị sau mỗi lần nâng cấp"""
-            }
+            ?.ifBlank { defaultChangelog() }
             ?: defaultChangelog()
 
         val cleanNotes = notes
@@ -1962,17 +2077,17 @@ class MainActivity : AppCompatActivity() {
         AlertDialog.Builder(this)
             .setTitle("Có gì mới trong v$currentVer")
             .setMessage(cleanNotes)
-            .setPositiveButton("T hiểu", null)
+            .setPositiveButton("Đã hiểu", null)
             .show()
     }
 
     private fun defaultChangelog(): String =
-        """- Sửa lỗi AI đọc ảnh thời khóa biểu: tự dùng model đang chọn trong Cài đặt (mặc định gemini-2.0-flash hỗ trợ đọc ảnh)
-- Báo lỗi rõ ràng nếu model không hỗ trợ đọc ảnh, nhắn đổi sang gemini-2.0-flash
-- Thêm preset model nhanh: gemini-helium / gemini-3.8-flash / gemini-nano-banana-3
-- Nhạc điện thoại: xác thực lại trạng thái phát/tắt sau mỗi lệnh (không đoán), hiển thị tên bài/ca sĩ thật
-- Yêu cầu full quyền runtime: thông báo, foreground service, wake lock, lắng nghe thông báo (nhạc)
-- Thêm lịch sử bản cập nhật (What's New) hiển thị sau mỗi lần nâng cấp"""
+        """- MỚI: Game Hình Nền tương tác qua Media Controller (Nuôi Rồng 5 cấp tiến hóa + Né Thiên Thạch 3 làn ngay trên hình nền đồng hồ, hỗ trợ xuất thẳng file .bin làm mặt đồng hồ!)
+- Sửa triệt để lỗi vòng lặp cập nhật OTA & kiểm tra chữ ký/phiên bản APK trước khi cài đặt
+- Sửa lỗi crash FileProvider khi nạp mặt đồng hồ .bin tự tạo qua Notify for Xiaomi
+- Sửa lỗi crash ảnh Thời khóa biểu AI (UI thread), sai thứ trong tuần và cập nhật model Gemini ổn định (gemini-3.8-flash / 3.6-flash / 3.5-flash-lite)
+- Gắn hoàn chỉnh nút "Cấp quyền đầy đủ" & tối ưu hiệu năng giao diện chống giật/treo app
+- Sửa rò rỉ callback MediaController, tự cập nhật khi đổi bài nhạc và hỗ trợ Android 15 edge-to-edge"""
 
     private fun showUpdateDialog(release: ReleaseInfo) {
         val cur = AppUpdater.getCurrentVersionName(this)
@@ -2100,15 +2215,20 @@ class MainActivity : AppCompatActivity() {
 
     private fun showAllModesGuideDialog() {
         val guide = """
-HƯỚNG DẪN SỬ DỤNG 14 CHẾ ĐỘ:
+HƯỚNG DẪN SỬ DỤNG 15 CHẾ ĐỘ:
 
 📋 CÁCH DÙNG CHUNG:
 • Bật "Kết nối đồng hồ" ở tab Đồng hồ
 • Mở màn hình Nhạc trên Redmi Watch
-• Bấm 4 lần nút giữa (⏯) để mở Mini-OS Menu
+• Bấm 4 lần nút giữa (⏯) để mở Mini-OS Menu (5 lần ở chế độ Nhạc)
 • Chọn chế độ bằng ⏮/⏭, xác nhận bằng ⏯
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+🐉 0. GAME HÌNH NỀN (MỚI!)
+   • Nuôi Rồng 5 cấp: ⏮ Cho ăn | ⏯ Chơi/Luyện | ⏭ Ngủ
+   • Né Thiên Thạch: ⏮ Trái | ⏯ Bắn Laser | ⏭ Phải
+   • Chạm trực tiếp hình nền để vuốt ve Rồng, hỗ trợ xuất .bin!
 
 🎵 1. NHẠC ĐIỆN THOẠI
    ⏮ Bài trước | ⏯ Phát/Dừng | ⏭ Bài tiếp

@@ -132,15 +132,19 @@ object Gen2WatchfaceStudio {
                 Bitmap.createScaledBitmap(bitmap, (bitmap.width * ratio).toInt().coerceAtLeast(1), (bitmap.height * ratio).toInt().coerceAtLeast(1), true)
             } else bitmap
 
-            val w = scaled.width
-            val h = scaled.height
-            val pixels = IntArray(w * h)
-            scaled.getPixels(pixels, 0, w, 0, 0, w, h)
-            val source = RGBLuminanceSource(w, h, pixels)
-            val hints = mapOf(DecodeHintType.TRY_HARDER to true)
-            val reader = QRCodeReader()
-            val res = reader.decode(BinaryBitmap(HybridBinarizer(source)), hints)
-            res.text?.trim()?.ifBlank { null }
+            try {
+                val w = scaled.width
+                val h = scaled.height
+                val pixels = IntArray(w * h)
+                scaled.getPixels(pixels, 0, w, 0, 0, w, h)
+                val source = RGBLuminanceSource(w, h, pixels)
+                val hints = mapOf(DecodeHintType.TRY_HARDER to true)
+                val reader = QRCodeReader()
+                val res = reader.decode(BinaryBitmap(HybridBinarizer(source)), hints)
+                res.text?.trim()?.ifBlank { null }
+            } finally {
+                if (scaled !== bitmap) scaled.recycle()
+            }
         } catch (_: Exception) {
             null
         }
@@ -218,12 +222,13 @@ object Gen2WatchfaceStudio {
         paint.style = Paint.Style.FILL
 
         // Generate exact 1:1 integer-scaled QR matrix (ZERO blurry anti-aliasing!)
+        val safePayload = qrPayload.trim().ifBlank { "https://github.com/quanbt4567/watch5-super-hub" }
         val hints = mapOf(
             EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M,
             EncodeHintType.MARGIN to 0,
             EncodeHintType.CHARACTER_SET to "UTF-8"
         )
-        val matrix = QRCodeWriter().encode(qrPayload, BarcodeFormat.QR_CODE, 0, 0, hints)
+        val matrix = QRCodeWriter().encode(safePayload, BarcodeFormat.QR_CODE, 0, 0, hints)
         val quietPad = if (isLite) 18 else 14
         val avail = cardSize - quietPad * 2
         val modSize = (avail / maxOf(matrix.width, matrix.height)).coerceAtLeast(2)
@@ -442,7 +447,7 @@ object Gen2WatchfaceStudio {
             val cx = left + colW / 2f
             val cy = top + rowH / 2f
             // Màu ổn định theo tên môn
-            val colorIdx = Math.abs(e.subject.hashCode()) % palette.size
+            val colorIdx = (e.subject.hashCode() and 0x7FFFFFFF) % palette.size
             subjectPaint.color = palette[colorIdx]
             subjectPaint.textSize = 9.5f * s
             val label = e.subject.trim().take(7)
@@ -452,6 +457,121 @@ object Gen2WatchfaceStudio {
             }
             c.drawText(label, cx, cy + 3f * s, subjectPaint)
         }
+
+        return quantizeBitmap240(bmp, dither = false)
+    }
+
+    /**
+     * Renders the user's current CyberDragon Pet stage, level, stats & high score
+     * into a hardware-ready 320x385 (Watch 5 Active) or 410x502 (Watch 5 Lite) watchface bitmap.
+     */
+    fun renderPetWatchfaceBitmap(
+        isLite: Boolean,
+        petName: String,
+        level: Int,
+        stage: Int,
+        stageName: String,
+        hunger: Int,
+        happy: Int,
+        energy: Int,
+        dodgeBest: Int
+    ): Bitmap {
+        val w = if (isLite) 410 else 320
+        val h = if (isLite) 502 else 385
+        val s = if (isLite) 1.28f else 1f
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+
+        val stageAccent = when (stage) {
+            0 -> Color.rgb(109, 228, 245)
+            1 -> Color.rgb(186, 251, 102)
+            2 -> Color.rgb(255, 140, 66)
+            3 -> Color.rgb(184, 158, 255)
+            else -> Color.rgb(251, 191, 36)
+        }
+
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        paint.shader = LinearGradient(
+            0f, 0f, 0f, h.toFloat(),
+            Color.rgb(8, 12, 24), Color.rgb(16, 22, 38),
+            Shader.TileMode.CLAMP
+        )
+        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+        paint.shader = null
+
+        val hudH = if (isLite) 76f else 60f
+        paint.color = Color.rgb(12, 20, 34)
+        c.drawRect(0f, 0f, w.toFloat(), hudH, paint)
+        paint.color = stageAccent
+        c.drawRect(0f, hudH - 2f, w.toFloat(), hudH, paint)
+
+        // Clock colon & BAT label aligned with template digits
+        val colX = if (isLite) 98f else 79f
+        val colY1 = if (isLite) 30f else 24f
+        val colY2 = if (isLite) 48f else 39f
+        val dotSz = if (isLite) 6f else 5f
+        paint.color = Color.rgb(52, 211, 153)
+        c.drawRect(colX, colY1, colX + dotSz, colY1 + dotSz, paint)
+        c.drawRect(colX, colY2, colX + dotSz, colY2 + dotSz, paint)
+        paint.color = Color.rgb(148, 163, 184)
+        paint.textSize = if (isLite) 15f else 12f
+        paint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+        paint.textAlign = Paint.Align.RIGHT
+        c.drawText("BAT", if (isLite) 330f else 255f, if (isLite) 46f else 38f, paint)
+
+        // Stage & Level banner
+        paint.textAlign = Paint.Align.CENTER
+        paint.color = stageAccent
+        paint.textSize = 16f * s
+        c.drawText("LV$level • ${toAsciiSafe(stageName).uppercase(Locale.US)}", w / 2f, hudH + 26f * s, paint)
+
+        // Aura circle + stylized CyberDragon stage silhouette
+        val cx = w / 2f
+        val cy = hudH + 128f * s
+        paint.color = Color.argb(48, Color.red(stageAccent), Color.green(stageAccent), Color.blue(stageAccent))
+        c.drawCircle(cx, cy, 74f * s, paint)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 2.5f * s
+        paint.color = stageAccent
+        c.drawCircle(cx, cy, 62f * s, paint)
+        paint.style = Paint.Style.FILL
+
+        WatchfaceGameView.drawDragonSprite(c, cx, cy, 48f * s, stage, stageAccent, false, 0f)
+
+        // Pet name
+        paint.color = Color.WHITE
+        paint.textSize = 18f * s
+        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        c.drawText(toAsciiSafe(petName).take(18), cx, cy + 88f * s, paint)
+
+        // Compact 3 stat bars
+        val barW = w - 44f * s
+        val barL = 22f * s
+        val barTop = cy + 104f * s
+        val stats = listOf(
+            Triple("DOI", hunger, Color.rgb(52, 211, 153)),
+            Triple("VUI", happy, Color.rgb(109, 228, 245)),
+            Triple("NL", energy, Color.rgb(255, 184, 77))
+        )
+        val colW = barW / 3f
+        stats.forEachIndexed { idx, (lbl, pct, col) ->
+            val x0 = barL + idx * colW + 4f * s
+            val cw = colW - 8f * s
+            paint.color = Color.rgb(148, 163, 184)
+            paint.textSize = 10f * s
+            paint.textAlign = Paint.Align.LEFT
+            c.drawText("$lbl $pct%", x0, barTop, paint)
+            paint.color = Color.rgb(30, 41, 59)
+            c.drawRoundRect(RectF(x0, barTop + 5f * s, x0 + cw, barTop + 13f * s), 4f * s, 4f * s, paint)
+            paint.color = col
+            c.drawRoundRect(RectF(x0, barTop + 5f * s, x0 + cw * (pct.coerceIn(0, 100) / 100f), barTop + 13f * s), 4f * s, 4f * s, paint)
+        }
+
+        // Dodge best footer
+        paint.textAlign = Paint.Align.CENTER
+        paint.color = Color.rgb(148, 163, 184)
+        paint.textSize = 11f * s
+        c.drawText("DODGE BEST: $dodgeBest  •  REDMI WATCH HUB", cx, h - 14f * s, paint)
 
         return quantizeBitmap240(bmp, dither = false)
     }

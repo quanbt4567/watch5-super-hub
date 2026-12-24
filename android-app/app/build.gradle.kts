@@ -19,8 +19,8 @@ android {
         applicationId = "com.watch5.hub"
         minSdk = 26
         targetSdk = 35
-        versionCode = 20
-        versionName = "2.6.7"
+        versionCode = 21
+        versionName = "2.6.8"
     }
 
     signingConfigs {
@@ -53,6 +53,10 @@ android {
     buildFeatures {
         viewBinding = true
     }
+
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 dependencies {
@@ -63,4 +67,5 @@ dependencies {
     implementation("com.google.zxing:core:3.5.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }

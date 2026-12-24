@@ -38,7 +38,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="1dp"
-                android:text="Redmi Watch 5 Active • v2.2.0"
+                android:text="Redmi Watch 5 Active • v2.6.8"
                 android:textColor="@color/text_muted"
                 android:textSize="12sp" />
         </LinearLayout>
@@ -310,40 +310,54 @@
                                     android:textSize="10sp"
                                     android:textStyle="bold" />
 
-                                <!-- Watch 2-Line Display -->
-                                <LinearLayout
+                                <!-- Watch 2-Line Display OR Live Interactive Watchface Game Canvas -->
+                                <FrameLayout
                                     android:layout_width="match_parent"
                                     android:layout_height="0dp"
-                                    android:layout_weight="1"
-                                    android:gravity="center"
-                                    android:orientation="vertical"
-                                    android:paddingHorizontal="4dp">
+                                    android:layout_marginTop="4dp"
+                                    android:layout_marginBottom="4dp"
+                                    android:layout_weight="1">
 
-                                    <TextView
-                                        android:id="@+id/tvWatchTitle"
+                                    <LinearLayout
+                                        android:id="@+id/watchTextDisplay"
                                         android:layout_width="match_parent"
-                                        android:layout_height="wrap_content"
-                                        android:fontFamily="monospace"
+                                        android:layout_height="match_parent"
                                         android:gravity="center"
-                                        android:lineSpacingExtra="2dp"
-                                        android:maxLines="2"
-                                        android:text="T1 Slime Da:32 | HP:100"
-                                        android:textColor="#FFFFFF"
-                                        android:textSize="14sp"
-                                        android:textStyle="bold" />
+                                        android:orientation="vertical"
+                                        android:paddingHorizontal="4dp">
 
-                                    <TextView
-                                        android:id="@+id/tvWatchArtist"
+                                        <TextView
+                                            android:id="@+id/tvWatchTitle"
+                                            android:layout_width="match_parent"
+                                            android:layout_height="wrap_content"
+                                            android:fontFamily="monospace"
+                                            android:gravity="center"
+                                            android:lineSpacingExtra="2dp"
+                                            android:maxLines="2"
+                                            android:text="T1 Slime Da:32 | HP:100"
+                                            android:textColor="#FFFFFF"
+                                            android:textSize="14sp"
+                                            android:textStyle="bold" />
+
+                                        <TextView
+                                            android:id="@+id/tvWatchArtist"
+                                            android:layout_width="match_parent"
+                                            android:layout_height="wrap_content"
+                                            android:layout_marginTop="7dp"
+                                            android:fontFamily="monospace"
+                                            android:gravity="center"
+                                            android:maxLines="2"
+                                            android:text="&lt;&lt;Danh ||Thu &gt;&gt;Hoi(3)"
+                                            android:textColor="@color/cyan"
+                                            android:textSize="11sp" />
+                                    </LinearLayout>
+
+                                    <com.watch5.hub.WatchfaceGameView
+                                        android:id="@+id/watchfaceGameCanvas"
                                         android:layout_width="match_parent"
-                                        android:layout_height="wrap_content"
-                                        android:layout_marginTop="7dp"
-                                        android:fontFamily="monospace"
-                                        android:gravity="center"
-                                        android:maxLines="2"
-                                        android:text="&lt;&lt;Danh ||Thu &gt;&gt;Hoi(3)"
-                                        android:textColor="@color/cyan"
-                                        android:textSize="11sp" />
-                                </LinearLayout>
+                                        android:layout_height="match_parent"
+                                        android:visibility="gone" />
+                                </FrameLayout>
 
                                 <!-- 3 Tactile Circular Vector Buttons -->
                                 <LinearLayout
@@ -548,7 +562,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="14 Ứng dụng cổ tay"
+                        android:text="15 Ứng dụng cổ tay"
                         android:textColor="@color/text_primary"
                         android:textSize="18sp"
                         android:textStyle="bold" />
@@ -1223,7 +1237,7 @@
                             android:fontFamily="monospace"
                             android:paddingHorizontal="10dp"
                             android:paddingVertical="3dp"
-                            android:text="v2.2.0"
+                            android:text="v2.6.8"
                             android:textColor="@color/accent_bright"
                             android:textSize="11sp"
                             android:textStyle="bold" />
@@ -1328,7 +1342,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="12dp"
-                        android:text="Gemini AI Model (mặc định: gemini-helium)"
+                        android:text="Gemini AI Model (mặc định: gemini-3.8-flash)"
                         android:textColor="@color/text_muted"
                         android:textSize="12sp" />
 
@@ -1338,7 +1352,7 @@
                         android:layout_height="46dp"
                         android:layout_marginTop="6dp"
                         android:background="@drawable/bg_well"
-                        android:hint="gemini-helium"
+                        android:hint="gemini-3.8-flash"
                         android:inputType="text"
                         android:paddingHorizontal="14dp"
                         android:textColor="@color/text_primary"
@@ -1364,7 +1378,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="36dp"
                             android:layout_marginStart="6dp"
-                            android:text="gemini-helium"
+                            android:text="3.8 Flash"
                             android:textSize="11sp" />
 
                         <com.google.android.material.button.MaterialButton
@@ -1372,7 +1386,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="36dp"
                             android:layout_marginStart="6dp"
-                            android:text="gemini-3.8-flash"
+                            android:text="3.6 Flash"
                             android:textSize="11sp" />
 
                         <com.google.android.material.button.MaterialButton
@@ -1380,7 +1394,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="36dp"
                             android:layout_marginStart="6dp"
-                            android:text="nano-banana-3"
+                            android:text="3.5 Lite"
                             android:textSize="11sp" />
 
                     </LinearLayout>
