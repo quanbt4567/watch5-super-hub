@@ -2430,10 +2430,10 @@ Mỗi phần tử có dạng: {"dow": 2-8, "h": 0-23, "m": 0-59, "subject": "tê
 dow: 2=Thứ2, 3=Thứ3, 4=Thứ4, 5=Thứ5, 6=Thứ6, 7=Thứ7, 8=CN
 Chỉ trả về JSON array, không giải thích, không markdown.
 Nếu không đọc được ảnh, trả về []."""
-                val payload = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(
-                    JSONObject().put("inlineData", JSONObject().put("mimeType", "image/jpeg").put("data", imageBase64))
-                        .put("text", prompt)
-                ))))
+                val payload = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", JSONArray()
+                    .put(JSONObject().put("inlineData", JSONObject().put("mimeType", "image/jpeg").put("data", imageBase64)))
+                    .put(JSONObject().put("text", prompt))
+                )))
                 val primary = geminiModel.ifBlank { "gemini-helium" }
                 // Vision-capable fallbacks: gemini-helium and most flash models
                 // don't accept image input, so try known vision models first.
