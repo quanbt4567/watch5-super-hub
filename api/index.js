@@ -5,10 +5,10 @@
 const crypto = require('crypto');
 
 // ---- Config from environment variables ----
-const NTFY_SERVER = (process.env.NTFY_SERVER || 'https://ntfy.sh').replace(/\/+$/, '');
-const NTFY_TOPIC = process.env.NTFY_TOPIC || '';
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
-const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-helium';
+const NTFY_SERVER = (process.env.NTFY_SERVER || 'https://ntfy.sh').trim().replace(/\/+$/, '');
+let runtimeNtfyTopic = (process.env.NTFY_TOPIC || '').trim();
+const GEMINI_API_KEY = (process.env.GEMINI_API_KEY || '').trim();
+const GEMINI_MODEL = (process.env.GEMINI_MODEL || 'gemini-3.8-flash').trim();
 
 // ---- In-memory state (resets on cold start) ----
 // For persistent storage, add Vercel KV later.
@@ -67,7 +67,7 @@ function paginateForWatch(text, header = 'AI', lineMax = 40) {
 }
 
 async function sendWatchNotification({ title, message, priority = 'default', tags = 'bell', topic = '' }) {
-  const targetTopic = (topic || NTFY_TOPIC).trim();
+  const targetTopic = String(topic || runtimeNtfyTopic || process.env.NTFY_TOPIC || '').trim();
   const cleanTitle = String(title || 'Watch5 Thông báo').slice(0, 90);
   const cleanMsg = String(message || '').slice(0, 500);
   const prioMap = { min: 1, low: 2, default: 3, high: 4, urgent: 5, max: 5 };
@@ -99,11 +99,11 @@ async function sendWatchNotification({ title, message, priority = 'default', tag
   return { ok: true, record, ntfy: ntfyResult };
 }
 
-async function askGemini(prompt, apiKey, modelName, notifyNtfy = true) {
+async function askGemini(prompt, apiKey, modelName, notifyNtfy = true, topic = '') {
   const key = apiKey || GEMINI_API_KEY;
   const primary = (modelName || GEMINI_MODEL).trim();
   if (!key) return { ok: false, pages: [{ title: 'Chua co GEMINI_API_KEY', artist: 'Dat env GEMINI_API_KEY tren Vercel' }] };
-  const candidates = [...new Set([primary, 'gemini-nano-banana-3', 'gemini-3.8-flash'])];
+  const candidates = [...new Set([primary, 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'])];
   let lastErr = 'Không nhận được phản hồi';
   for (const model of candidates) {
     try {
@@ -125,7 +125,7 @@ async function askGemini(prompt, apiKey, modelName, notifyNtfy = true) {
       const answer = (data?.candidates?.[0]?.content?.parts?.[0]?.text || 'Không có phản hồi').replace(/[*#`_]/g, '').trim();
       let ntfy = null;
       if (notifyNtfy) {
-        const pushed = await sendWatchNotification({ title: `AI: ${String(prompt).slice(0, 46)}`, message: answer.slice(0, 460), priority: 'high', tags: 'sparkles' });
+        const pushed = await sendWatchNotification({ title: `AI: ${String(prompt).slice(0, 46)}`, message: answer.slice(0, 460), priority: 'high', tags: 'sparkles', topic });
         ntfy = pushed.ntfy;
       }
       return { ok: true, model, raw: answer, ntfy, pages: paginateForWatch(answer, 'Gemini') };
@@ -236,7 +236,8 @@ module.exports = async function handler(req, res) {
       platform: 'vercel',
       hostname: process.env.VERCEL_URL || 'vercel',
       ntfyServer: NTFY_SERVER,
-      ntfyConfigured: Boolean(NTFY_TOPIC),
+      ntfyConfigured: Boolean(runtimeNtfyTopic),
+      automation: { ntfyTopic: runtimeNtfyTopic, notificationLog },
       geminiConfigured: Boolean(GEMINI_API_KEY),
       watchers, reminders, briefings, notificationLog,
       note: 'Windows macros & SSE khong hoat dong tren Vercel. Dung Muse Web hoac Android app.',
@@ -254,7 +255,7 @@ module.exports = async function handler(req, res) {
   // ---- Gemini AI ----
   if (pathname === '/api/ai') {
     try {
-      const result = await askGemini(String(body.prompt || ''), String(body.apiKey || ''), String(body.model || ''), body.notifyNtfy !== false);
+      const result = await askGemini(String(body.prompt || ''), String(body.apiKey || ''), String(body.model || ''), body.notifyNtfy !== false, String(body.topic || ''));
       return sendJson(res, 200, result);
     } catch (err) { return sendJson(res, 400, { ok: false, error: err.message }); }
   }
@@ -392,7 +393,7 @@ module.exports = async function handler(req, res) {
       const pages = paginateForWatch(`${title}: ${content}`, source);
       let ntfyResult = null;
       if (body.notifyNtfy) {
-        const sent = await sendWatchNotification({ title: `[${source}] ${title}`, message: content.slice(0, 320), priority: String(body.priority || 'default'), tags: String(body.tags || 'information_source') });
+        const sent = await sendWatchNotification({ title: `[${source}] ${title}`, message: content.slice(0, 320), priority: String(body.priority || 'default'), tags: String(body.tags || 'information_source'), topic: String(body.topic || '') });
         ntfyResult = sent.ntfy;
       }
       const item = { id: crypto.randomBytes(4).toString('hex'), source, title, content, pageCount: pages.length, ntfySent: Boolean(ntfyResult && ntfyResult.sent), createdAt: new Date().toLocaleString('vi-VN') };
@@ -409,8 +410,10 @@ module.exports = async function handler(req, res) {
 
   // ---- Automation config ----
   if (pathname === '/api/automation/config' && req.method === 'POST') {
-    // On Vercel, config is set via environment variables — this endpoint returns current config
-    return sendJson(res, 200, { ok: true, ntfyServer: NTFY_SERVER, ntfyTopic: NTFY_TOPIC, note: 'Cau hinh tren Vercel qua Environment Variables' });
+    if (typeof body.ntfyTopic === 'string') {
+      runtimeNtfyTopic = body.ntfyTopic.trim();
+    }
+    return sendJson(res, 200, { ok: true, ntfyServer: NTFY_SERVER, ntfyTopic: runtimeNtfyTopic });
   }
 
   // ---- Feeds ----

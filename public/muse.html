@@ -499,11 +499,12 @@ Khi cần báo tin quan trọng, nhắc lịch hoặc tóm tắt thông tin cho 
         api('/api/briefings'),
         api('/api/watchers'),
       ]);
-      const topic = info.automation?.ntfyTopic || '';
+      const savedTopic = localStorage.getItem('muse_ntfy_topic') || '';
+      const topic = info.automation?.ntfyTopic || savedTopic;
       $('#ntfy-topic').value = topic;
       $('#topic-pill').textContent = topic ? `ntfy: ${topic}` : 'ntfy: chưa cấu hình';
       updatePromptBox(topic);
-      renderNotifyHistory(info.automation?.notificationLog || []);
+      renderNotifyHistory(info.automation?.notificationLog || info.notificationLog || []);
       renderReminders(rems.reminders || []);
       renderBriefings(briefs.briefings || []);
       renderWatchers(watchers.watchers || []);
@@ -521,10 +522,11 @@ Khi cần báo tin quan trọng, nhắc lịch hoặc tóm tắt thông tin cho 
       if (apiKey) localStorage.setItem('muse_gemini_key', apiKey);
       const box = $('#ai-answer-box');
       box.style.display = 'block';
-      box.textContent = 'Đang hỏi gemini-helium và chuẩn bị bắn ntfy lên đồng hồ...';
+      box.textContent = 'Đang hỏi gemini-3.8-flash và chuẩn bị bắn ntfy lên đồng hồ...';
+      const topic = $('#ntfy-topic').value.trim();
       const r = await api('/api/ai', {
         method: 'POST',
-        body: JSON.stringify({ prompt, apiKey, model: 'gemini-helium', notifyNtfy: true }),
+        body: JSON.stringify({ prompt, apiKey, model: 'gemini-3.8-flash', notifyNtfy: true, topic }),
       });
       if (r.ok) {
         box.textContent = `[${r.model || 'gemini-helium'}] ${r.raw || ''}`;
@@ -543,6 +545,7 @@ Khi cần báo tin quan trọng, nhắc lịch hoặc tóm tắt thông tin cho 
     // Actions
     $('#btn-save-ntfy').onclick = async () => {
       const ntfyTopic = $('#ntfy-topic').value.trim();
+      localStorage.setItem('muse_ntfy_topic', ntfyTopic);
       const r = await api('/api/automation/config', { method: 'POST', body: JSON.stringify({ ntfyTopic }) });
       if (r.ok) {
         $('#topic-pill').textContent = ntfyTopic ? `ntfy: ${ntfyTopic}` : 'ntfy: chưa cấu hình';
@@ -562,8 +565,9 @@ Khi cần báo tin quan trọng, nhắc lịch hoặc tóm tắt thông tin cho 
       const title = $('#ntfy-title').value.trim() || 'Muse Watch5 Alert';
       const message = $('#ntfy-message').value.trim();
       const priority = $('#ntfy-priority').value;
+      const topic = $('#ntfy-topic').value.trim();
       if (!message) return setStatus('Hãy nhập nội dung thông báo trước khi gửi.', false);
-      const r = await api('/api/notify', { method: 'POST', body: JSON.stringify({ title, message, priority }) });
+      const r = await api('/api/notify', { method: 'POST', body: JSON.stringify({ title, message, priority, topic }) });
       if (r.ok && r.ntfy?.sent) {
         setStatus(`Đã gửi ntfy thành công tới kênh ${r.ntfy.topic}!`);
         $('#ntfy-message').value = '';
@@ -574,9 +578,10 @@ Khi cần báo tin quan trọng, nhắc lịch hoặc tóm tắt thông tin cho 
     };
 
     $('#btn-test-ntfy').onclick = async () => {
+      const topic = $('#ntfy-topic').value.trim();
       const r = await api('/api/notify', {
         method: 'POST',
-        body: JSON.stringify({ title: 'Test Muse -> Watch5', message: 'Thong bao tu Laptop qua ntfy -> Mi Fitness OK!', priority: 'high' }),
+        body: JSON.stringify({ title: 'Test Muse -> Watch5', message: 'Thong bao tu Laptop qua ntfy -> Mi Fitness OK!', priority: 'high', topic }),
       });
       setStatus(r.ntfy?.sent ? `Đã bắn test rung qua ntfy (${r.ntfy.topic})!` : 'Chưa cấu hình ntfy topic!', Boolean(r.ntfy?.sent));
       loadAll();
@@ -618,9 +623,10 @@ Khi cần báo tin quan trọng, nhắc lịch hoặc tóm tắt thông tin cho 
       const pushToWatch = $('#brief-watch').checked;
       const notifyNtfy = $('#brief-ntfy').checked;
       if (!content) return setStatus('Hãy nhập nội dung bản tin.', false);
+      const topic = $('#ntfy-topic').value.trim();
       const r = await api('/api/briefings', {
         method: 'POST',
-        body: JSON.stringify({ source, title, content, pushToWatch, notifyNtfy }),
+        body: JSON.stringify({ source, title, content, pushToWatch, notifyNtfy, topic }),
       });
       if (r.ok) {
         $('#brief-title').value = '';

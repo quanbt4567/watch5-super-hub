@@ -1298,13 +1298,14 @@ function bindEvents() {
   $('#btn-save-and-test-ntfy').addEventListener('click', async () => {
     const topic = $('#auto-ntfy-topic').value.trim();
     const msg = $('#auto-notify-test-msg').value.trim() || 'Test rung dong ho thanh cong!';
+    localStorage.setItem('muse_ntfy_topic', topic);
     await fetch('/api/automation/config', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ntfyTopic: topic }),
     });
     const res = await fetch('/api/notify', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title: 'Watch5 Hub Test', message: msg, priority: 'high', tags: 'bell' }),
+      body: JSON.stringify({ title: 'Watch5 Hub Test', message: msg, priority: 'high', tags: 'bell', topic }),
     });
     const data = await res.json();
     addDiag(data.ntfy?.sent ? `Đã gửi test rung qua ntfy (${topic})!` : 'Đã gửi qua SSE (cài topic ntfy để rung qua Gadgetbridge)', 'good');
