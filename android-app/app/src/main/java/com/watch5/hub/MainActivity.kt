@@ -45,6 +45,7 @@ class MainActivity : AppCompatActivity() {
     private var downloadDialogBar: ProgressBar? = null
     private var downloadDialogText: TextView? = null
     private var pendingStartAfterListenerGrant = false
+    private var pendingRestrictedSettingsReturn = false
     private val uiHandler = Handler(Looper.getMainLooper())
     private var lastQuickStripMode: WatchMode? = null
     private val renderRunnable = Runnable {
@@ -350,10 +351,18 @@ class MainActivity : AppCompatActivity() {
                 stopService(Intent(this, Watch5BridgeService::class.java))
             } else {
                 if (!isNotificationListenerEnabled()) {
+                    val needRestricted = !PermissionCenter.isRestrictedSettingsReady(this)
+                    val msg = if (needRestricted) {
+                        "Cấp quyền Truy cập thông báo giúp điều khiển Nhạc điện thoại & đồng bộ chỉ đường Google Maps.\n\n" +
+                        "🔒 Lưu ý Android 13+: Bạn phải bật \"Cho phép cài đặt bị hạn chế\" ở Thông tin ứng dụng (Bước 1) trước thì mới mở được Truy cập thông báo (Bước 2).\n\n" +
+                        "Các chế độ khác (Game Hình Nền, RPG, AI...) vẫn chạy ngay cả khi bỏ qua."
+                    } else {
+                        "Cấp quyền Truy cập thông báo giúp chế độ Nhạc điện thoại đọc tên bài hát & đồng bộ chỉ đường Google Maps. Các chế độ khác (Game Hình Nền, RPG, AI...) vẫn chạy bình thường ngay cả khi bỏ qua."
+                    }
                     AlertDialog.Builder(this)
-                        .setTitle("Bật Truy cập thông báo (Khuyên dùng)")
-                        .setMessage("Cấp quyền Truy cập thông báo giúp chế độ Nhạc điện thoại đọc tên bài hát & điều khiển Spotify/YouTube Music. Các chế độ khác (Game Hình Nền, RPG, AI, Maps...) vẫn chạy bình thường ngay cả khi bỏ qua.")
-                        .setPositiveButton("Mở Cài đặt") { _, _ -> openNotificationListenerSettings() }
+                        .setTitle(if (needRestricted) "Cấp quyền (2 bước — Android 13+)" else "Bật Truy cập thông báo (Khuyên dùng)")
+                        .setMessage(msg)
+                        .setPositiveButton(if (needRestricted) "Bắt đầu Bước 1" else "Mở Cài đặt") { _, _ -> openNotificationListenerSettings() }
                         .setNeutralButton("Bật kết nối ngay") { _, _ ->
                             val i = Intent(this, Watch5BridgeService::class.java).apply { action = Watch5BridgeService.ACTION_START }
                             ContextCompat.startForegroundService(this, i)
@@ -475,6 +484,7 @@ class MainActivity : AppCompatActivity() {
             WatchHubEngine.updateFcPrevFlips(checked)
         }
         b.btnOpenAppInfo.setOnClickListener {
+            PermissionCenter.setRestrictedSettingsVisited(this, true)
             val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
             startActivity(intent)
         }
@@ -544,15 +554,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openNotificationListenerSettings() {
-        pendingStartAfterListenerGrant = true
-        try {
-            startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
-        } catch (_: Exception) {
-            // Fallback: mở trang thông báo của app
-            startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-                putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
-            })
-        }
+        PermissionCenter.openNotificationListenerWithGuard(
+            activity = this,
+            onBeforeOpenAppInfo = { pendingRestrictedSettingsReturn = true },
+            onBeforeOpenListener = { pendingStartAfterListenerGrant = true }
+        )
     }
 
     override fun onStart() {
@@ -589,6 +595,14 @@ class MainActivity : AppCompatActivity() {
             (System.currentTimeMillis() - WatchHubEngine.calLastSyncMs) > 5 * 60_000L
         ) {
             syncDeviceCalendarNow(showToast = false)
+        }
+
+        // Nếu vừa quay lại từ bước 1 (Thông tin ứng dụng -> Cho phép cài đặt bị hạn chế) -> tự mở hộp thoại sang Bước 2
+        if (pendingRestrictedSettingsReturn) {
+            pendingRestrictedSettingsReturn = false
+            if (!isNotificationListenerEnabled() && !PermissionCenter.isRestrictedSettingsReady(this)) {
+                openNotificationListenerSettings()
+            }
         }
 
         // Nếu vừa quay lại từ Cài đặt Notification Listener và đã bật -> tự động start service

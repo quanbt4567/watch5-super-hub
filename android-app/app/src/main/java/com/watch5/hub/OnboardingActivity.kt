@@ -173,9 +173,11 @@ class OnboardingActivity : AppCompatActivity() {
 
         val setupSteps = listOf(
             SetupStep(
-                "1. Cấp quyền thông báo",
-                "Android 13+: Vào Cài đặt → Ứng dụng → Redmi Watch Hub → Quyền thông báo → Bật\n\n" +
-                "Đây KHÔNG phải quyền Trợ năng (Accessibility). Chỉ cần quyền đọc thông báo để điều khiển nhạc."
+                "1. Mở Cài đặt bị hạn chế → Truy cập thông báo",
+                "Android 13+ (đặc biệt HyperOS/MIUI) BẮT BUỘC làm theo đúng thứ tự 2 bước:\n" +
+                "• Bước 1: Mở Thông tin ứng dụng Redmi Watch Hub → chạm dấu ⋮ góc trên phải (hoặc kéo xuống cuối) → chọn \"Cho phép cài đặt bị hạn chế\"\n" +
+                "• Bước 2: Sau đó mới mở \"Truy cập thông báo\" → bật Redmi Watch Hub\n\n" +
+                "Đây KHÔNG phải quyền Trợ năng (Accessibility) nên hoàn toàn an toàn cho app ngân hàng."
             ),
             SetupStep(
                 "2. Cài đặt Pin nền",

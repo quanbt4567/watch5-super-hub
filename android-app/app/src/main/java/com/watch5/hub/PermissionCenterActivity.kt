@@ -240,23 +240,78 @@ class PermissionCenterActivity : AppCompatActivity() {
         })
 
         if (!item.ok) {
-            card.addView(Button(this).apply {
-                text = when {
-                    item.state == PermissionCenter.State.NOT_INSTALLED -> "Cài ngay"
-                    item.isRuntime -> "Cấp ngay"
-                    else -> "Mở cài đặt"
-                }
-                setOnClickListener {
-                    lastOpenedId = item.id
-                    if (item.isRuntime) {
-                        runtimeLauncher.launch(
-                            PermissionCenter.missingRuntimePermissions(this@PermissionCenterActivity)
-                        )
+            when (item.id) {
+                PermissionCenter.ItemId.RESTRICTED_SETTINGS -> {
+                    card.addView(Button(this).apply {
+                        text = "1. Mở Thông tin ứng dụng"
+                        setOnClickListener {
+                            lastOpenedId = item.id
+                            PermissionCenter.openRestrictedSettingsGuide(this@PermissionCenterActivity)
+                        }
+                    })
+                    val visited = PermissionCenter.isRestrictedSettingsVisited(this)
+                    if (visited) {
+                        card.addView(Button(this).apply {
+                            text = "Tôi đã bật Cài đặt bị hạn chế ✓"
+                            setOnClickListener {
+                                PermissionCenter.setRestrictedSettingsConfirmed(this@PermissionCenterActivity, true)
+                                render()
+                                Toast.makeText(
+                                    this@PermissionCenterActivity,
+                                    "Đã mở khóa Bước 2! Bây giờ hãy bấm mở Truy cập thông báo.",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        })
                     } else {
-                        PermissionCenter.openSettingsFor(this@PermissionCenterActivity, item.id)
+                        card.addView(TextView(this).apply {
+                            text = "💡 Sau khi mở Thông tin ứng dụng và bật \"Cho phép cài đặt bị hạn chế\", quay lại đây nút xác nhận sẽ hiện để mở khóa Bước 2."
+                            textSize = 12f
+                            setTextColor(Color.parseColor("#FFB454"))
+                            setPadding(0, dp(6), 0, 0)
+                        })
                     }
                 }
-            })
+
+                PermissionCenter.ItemId.NOTIFICATION_LISTENER -> {
+                    val restrictedReady = PermissionCenter.isRestrictedSettingsReady(this)
+                    if (!restrictedReady) {
+                        card.addView(TextView(this).apply {
+                            text = "🔒 Đang khóa: hãy hoàn thành mục \"1. Cho phép cài đặt bị hạn chế\" ở trên trước — nếu mở thẳng, nút gạt Truy cập thông báo sẽ bị khóa mờ!"
+                            textSize = 12f
+                            setTextColor(Color.parseColor("#FFB454"))
+                            setPadding(0, 0, 0, dp(8))
+                        })
+                    }
+                    card.addView(Button(this).apply {
+                        text = if (restrictedReady) "2. Mở Truy cập thông báo" else "🔒 Làm Bước 1 (Cài đặt bị hạn chế) trước"
+                        setOnClickListener {
+                            lastOpenedId = item.id
+                            PermissionCenter.openNotificationListenerWithGuard(this@PermissionCenterActivity)
+                        }
+                    })
+                }
+
+                else -> {
+                    card.addView(Button(this).apply {
+                        text = when {
+                            item.state == PermissionCenter.State.NOT_INSTALLED -> "Cài ngay"
+                            item.isRuntime -> "Cấp ngay"
+                            else -> "Mở cài đặt"
+                        }
+                        setOnClickListener {
+                            lastOpenedId = item.id
+                            if (item.isRuntime) {
+                                runtimeLauncher.launch(
+                                    PermissionCenter.missingRuntimePermissions(this@PermissionCenterActivity)
+                                )
+                            } else {
+                                PermissionCenter.openSettingsFor(this@PermissionCenterActivity, item.id)
+                            }
+                        }
+                    })
+                }
+            }
         }
 
         // ntfy còn một bước pin riêng sau bước thông báo.

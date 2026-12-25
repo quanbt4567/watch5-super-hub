@@ -1191,7 +1191,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
                         android:lineSpacingExtra="4dp"
-                        android:text="1️⃣ Cấp quyền thông báo: Cài đặt → Ứng dụng → Redmi Watch Hub → Quyền → Thông báo → Bật\n\n2️⃣ Cài đặt Pin: Cài đặt → Pin → Không hạn chế\n\n3️⃣ Cài ntfy: Tải app &quot;ntfy&quot; từ Play → Tạo topic → Dán vào ô bên dưới\n\n4️⃣ Kết nối: Bật &quot;Kết nối đồng hồ&quot; ở tab Đồng hồ → Mở màn hình Nhạc trên Redmi Watch"
+                        android:text="1️⃣ Mở Cài đặt bị hạn chế trước (Android 13+): Thông tin ứng dụng Redmi Watch Hub → ⋮ góc trên phải (hoặc cuối trang) → Cho phép cài đặt bị hạn chế → sau đó mới bật Truy cập thông báo\n\n2️⃣ Cài đặt Pin: Cài đặt → Pin → Không hạn chế\n\n3️⃣ Cài ntfy: Tải app &quot;ntfy&quot; từ Play → Tạo topic → Dán vào ô bên dưới\n\n4️⃣ Kết nối: Bật &quot;Kết nối đồng hồ&quot; ở tab Đồng hồ → Mở màn hình Nhạc trên Redmi Watch"
                         android:textColor="@color/text_secondary"
                         android:textSize="13sp" />
 
@@ -1199,7 +1199,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
-                        android:text="💡 Mẹo: Bấm 4 lần nút giữa (⏯) trên đồng hồ để mở Mini-OS Menu chọn 14 chế độ"
+                        android:text="💡 Mẹo: Bấm 3 lần nút giữa (⏯) hoặc ⏮→⏭ trên đồng hồ để mở Mini-OS Menu (tùy biến trong Cài đặt)"
                         android:textColor="@color/cyan"
                         android:textSize="12sp"
                         android:textStyle="italic" />

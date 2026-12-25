@@ -39,11 +39,21 @@ object PermissionCenter {
         POST_NOTIFICATIONS,
         LOCATION,
         CALENDAR,
+        RESTRICTED_SETTINGS,
         NOTIFICATION_LISTENER,
         BATTERY_OPTIMIZATION,
         NTFY_APP,
         MI_FITNESS,
         EXACT_ALARM // tùy chọn: chỉ bật khi app dùng AlarmManager (xem README)
+    }
+
+    enum class RestrictedGateAction {
+        /** Android 12 trở xuống, đã có quyền Listener, hoặc đã xác nhận bật Cài đặt bị hạn chế. */
+        OPEN_LISTENER_DIRECTLY,
+        /** Android 13+ chưa từng mở Thông tin ứng dụng — bắt buộc mở Bước 1 trước. */
+        OPEN_APP_INFO_FIRST,
+        /** Đã mở Thông tin ứng dụng — hỏi xác nhận đã bật Cài đặt bị hạn chế rồi mới sang Bước 2. */
+        CONFIRM_THEN_OPEN_LISTENER
     }
 
     enum class State { GRANTED, MISSING, NOT_INSTALLED, NOT_APPLICABLE }
@@ -88,9 +98,20 @@ object PermissionCenter {
                 required = false
             ),
             ItemStatus(
+                ItemId.RESTRICTED_SETTINGS,
+                "1. Cho phép cài đặt bị hạn chế (Android 13+)",
+                "BẮT BUỘC bật bước này TRƯỚC khi mở Truy cập thông báo (vì app cài từ file APK ngoài CH Play).\nCách làm: Mở Thông tin ứng dụng → chạm dấu ⋮ góc trên phải (hoặc kéo xuống cuối trên Xiaomi HyperOS) → chọn \"Cho phép cài đặt bị hạn chế\" → xác nhận vân tay/mật khẩu → quay lại đây bấm xác nhận.",
+                when {
+                    !requiresRestrictedSettingsStep() -> State.NOT_APPLICABLE
+                    isRestrictedSettingsReady(context) -> State.GRANTED
+                    else -> State.MISSING
+                },
+                isRuntime = false
+            ),
+            ItemStatus(
                 ItemId.NOTIFICATION_LISTENER,
-                "Truy cập thông báo cho Hub",
-                "Để Hub đọc bài nhạc đang phát và chuyển bài từ đồng hồ. Đây KHÔNG phải Trợ năng (Accessibility) nên app ngân hàng không cảnh báo.",
+                "2. Truy cập thông báo cho Hub",
+                "Cần hoàn thành Bước 1 (Cài đặt bị hạn chế) trước rồi mới mở được mục này. Giúp Hub đọc bài nhạc đang phát, điều khiển nhạc và đồng bộ chỉ đường Google Maps. KHÔNG dùng Trợ năng (Accessibility) nên an toàn cho app ngân hàng.",
                 if (hasNotificationListener(context)) State.GRANTED else State.MISSING,
                 isRuntime = false
             ),
@@ -177,6 +198,60 @@ object PermissionCenter {
         NotificationManagerCompat.getEnabledListenerPackages(context)
             .contains(context.packageName)
 
+    fun requiresRestrictedSettingsStep(sdkInt: Int = Build.VERSION.SDK_INT): Boolean =
+        sdkInt >= Build.VERSION_CODES.TIRAMISU
+
+    fun isRestrictedSettingsStepSatisfied(
+        sdkInt: Int,
+        hasNotificationListener: Boolean,
+        confirmedByUser: Boolean
+    ): Boolean = !requiresRestrictedSettingsStep(sdkInt) || hasNotificationListener || confirmedByUser
+
+    fun decideNotificationListenerGateAction(
+        sdkInt: Int,
+        hasNotificationListener: Boolean,
+        visitedAppInfo: Boolean,
+        confirmedByUser: Boolean
+    ): RestrictedGateAction {
+        if (isRestrictedSettingsStepSatisfied(sdkInt, hasNotificationListener, confirmedByUser)) {
+            return RestrictedGateAction.OPEN_LISTENER_DIRECTLY
+        }
+        return if (visitedAppInfo) {
+            RestrictedGateAction.CONFIRM_THEN_OPEN_LISTENER
+        } else {
+            RestrictedGateAction.OPEN_APP_INFO_FIRST
+        }
+    }
+
+    fun isRestrictedSettingsVisited(context: Context): Boolean =
+        context.getSharedPreferences("watch5_hub_prefs", Context.MODE_PRIVATE)
+            .getBoolean("restricted_settings_visited", false)
+
+    fun setRestrictedSettingsVisited(context: Context, visited: Boolean) {
+        context.getSharedPreferences("watch5_hub_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("restricted_settings_visited", visited)
+            .apply()
+    }
+
+    fun isRestrictedSettingsConfirmed(context: Context): Boolean =
+        context.getSharedPreferences("watch5_hub_prefs", Context.MODE_PRIVATE)
+            .getBoolean("restricted_settings_confirmed", false)
+
+    fun setRestrictedSettingsConfirmed(context: Context, confirmed: Boolean) {
+        context.getSharedPreferences("watch5_hub_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("restricted_settings_confirmed", confirmed)
+            .apply()
+    }
+
+    fun isRestrictedSettingsReady(context: Context): Boolean =
+        isRestrictedSettingsStepSatisfied(
+            sdkInt = Build.VERSION.SDK_INT,
+            hasNotificationListener = hasNotificationListener(context),
+            confirmedByUser = isRestrictedSettingsConfirmed(context)
+        )
+
     fun isIgnoringBatteryOptimizations(context: Context): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
         val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
@@ -229,11 +304,84 @@ object PermissionCenter {
         when (id) {
             ItemId.POST_NOTIFICATIONS -> openAppNotificationSettings(activity, activity.packageName)
             ItemId.LOCATION, ItemId.CALENDAR -> openAppDetails(activity, activity.packageName)
-            ItemId.NOTIFICATION_LISTENER -> openNotificationListenerSettings(activity)
+            ItemId.RESTRICTED_SETTINGS -> openRestrictedSettingsGuide(activity)
+            ItemId.NOTIFICATION_LISTENER -> openNotificationListenerWithGuard(activity)
             ItemId.BATTERY_OPTIMIZATION -> requestIgnoreBatteryOptimizations(activity)
             ItemId.NTFY_APP -> openNtfySetup(activity)
             ItemId.MI_FITNESS -> openMiFitness(activity)
             ItemId.EXACT_ALARM -> requestExactAlarm(activity)
+        }
+    }
+
+    /** Mở Thông tin ứng dụng để người dùng bật "Cho phép cài đặt bị hạn chế" (Bước 1 trên Android 13+). */
+    fun openRestrictedSettingsGuide(activity: Activity) {
+        setRestrictedSettingsVisited(activity, true)
+        toast(
+            activity,
+            "Chạm dấu ⋮ góc trên phải (hoặc kéo xuống cuối trên HyperOS) → chọn \"Cho phép cài đặt bị hạn chế\""
+        )
+        openAppDetails(activity, activity.packageName)
+    }
+
+    /**
+     * Cổng kiểm tra bắt buộc trước khi mở Truy cập thông báo:
+     * Trên Android 13+, nếu chưa bật "Cho phép cài đặt bị hạn chế" ở Thông tin ứng dụng,
+     * Android sẽ khóa mờ nút gạt Truy cập thông báo. Hàm này bắt buộc dẫn qua Bước 1 trước.
+     */
+    fun openNotificationListenerWithGuard(
+        activity: Activity,
+        onBeforeOpenAppInfo: (() -> Unit)? = null,
+        onBeforeOpenListener: (() -> Unit)? = null
+    ) {
+        val action = decideNotificationListenerGateAction(
+            sdkInt = Build.VERSION.SDK_INT,
+            hasNotificationListener = hasNotificationListener(activity),
+            visitedAppInfo = isRestrictedSettingsVisited(activity),
+            confirmedByUser = isRestrictedSettingsConfirmed(activity)
+        )
+        when (action) {
+            RestrictedGateAction.OPEN_LISTENER_DIRECTLY -> {
+                onBeforeOpenListener?.invoke()
+                openNotificationListenerSettings(activity)
+            }
+            RestrictedGateAction.OPEN_APP_INFO_FIRST -> {
+                androidx.appcompat.app.AlertDialog.Builder(activity)
+                    .setTitle("🔒 Bước 1/2: Mở Cài đặt bị hạn chế trước")
+                    .setMessage(
+                        "Trên Android 13+ (đặc biệt Xiaomi HyperOS/MIUI), bạn BẮT BUỘC phải bật \"Cho phép cài đặt bị hạn chế\" trước — nếu mở thẳng Truy cập thông báo nút gạt sẽ bị khóa mờ.\n\n" +
+                        "Cách làm nhanh:\n" +
+                        "1. Bấm \"Mở Thông tin ứng dụng (Bước 1)\" bên dưới\n" +
+                        "2. Chạm dấu ⋮ (3 chấm) góc trên bên phải (hoặc kéo xuống cuối trang trên HyperOS)\n" +
+                        "3. Chọn \"Cho phép cài đặt bị hạn chế\" → xác nhận vân tay/mật khẩu\n" +
+                        "4. Bấm Quay lại ứng dụng để mở Truy cập thông báo (Bước 2)"
+                    )
+                    .setPositiveButton("Mở Thông tin ứng dụng (Bước 1)") { _, _ ->
+                        onBeforeOpenAppInfo?.invoke()
+                        openRestrictedSettingsGuide(activity)
+                    }
+                    .setNegativeButton("Để sau", null)
+                    .show()
+            }
+            RestrictedGateAction.CONFIRM_THEN_OPEN_LISTENER -> {
+                androidx.appcompat.app.AlertDialog.Builder(activity)
+                    .setTitle("✅ Bước 2/2: Xác nhận & Mở Truy cập thông báo")
+                    .setMessage(
+                        "Bạn đã mở trang Thông tin ứng dụng.\n\n" +
+                        "• Nếu đã bấm \"Cho phép cài đặt bị hạn chế\" thành công → chọn \"Đã bật → Mở Truy cập thông báo\" để bật công tắc cho Redmi Watch Hub.\n" +
+                        "• Nếu chưa kịp bật → chọn \"Mở lại Thông tin ứng dụng\" để làm lại Bước 1."
+                    )
+                    .setPositiveButton("Đã bật → Mở Truy cập thông báo") { _, _ ->
+                        setRestrictedSettingsConfirmed(activity, true)
+                        onBeforeOpenListener?.invoke()
+                        openNotificationListenerSettings(activity)
+                    }
+                    .setNeutralButton("Mở lại Bước 1") { _, _ ->
+                        onBeforeOpenAppInfo?.invoke()
+                        openRestrictedSettingsGuide(activity)
+                    }
+                    .setNegativeButton("Hủy", null)
+                    .show()
+            }
         }
     }
 
