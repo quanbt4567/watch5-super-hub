@@ -17,6 +17,21 @@ class GoogleMapsSyncTest {
     }
 
     @Test
+    fun parseGoogleMapsExtras_parsesRealEmptyTitleHyperOsMapsNotification() {
+        val parsed = MusicNotificationListener.parseGoogleMapsExtras(
+            title = "",
+            text = "Đi về hướng Tây Bắc",
+            subText = "10 giờ 41 phút · 706 km · Dự kiến 17:51",
+            bigText = null,
+            isOngoing = true
+        )
+        assertNotNull(parsed)
+        assertEquals("Đi về hướng Tây Bắc", parsed!!.instruction)
+        assertEquals("Đi về hướng Tây Bắc", parsed.detail)
+        assertEquals("10 giờ 41 phút · 706 km · Dự kiến 17:51", parsed.etaSub)
+    }
+
+    @Test
     fun parseGoogleMapsExtras_parsesVietnameseNavigationCard() {
         val parsed = MusicNotificationListener.parseGoogleMapsExtras(
             title = "200 m",

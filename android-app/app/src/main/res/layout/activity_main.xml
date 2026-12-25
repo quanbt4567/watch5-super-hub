@@ -38,7 +38,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="1dp"
-                android:text="Redmi Watch 5 Active • v2.6.9"
+                android:text="Redmi Watch 5 Active • v2.6.10"
                 android:textColor="@color/text_muted"
                 android:textSize="12sp" />
         </LinearLayout>
@@ -1237,7 +1237,7 @@
                             android:fontFamily="monospace"
                             android:paddingHorizontal="10dp"
                             android:paddingVertical="3dp"
-                            android:text="v2.6.9"
+                            android:text="v2.6.10"
                             android:textColor="@color/accent_bright"
                             android:textSize="11sp"
                             android:textStyle="bold" />

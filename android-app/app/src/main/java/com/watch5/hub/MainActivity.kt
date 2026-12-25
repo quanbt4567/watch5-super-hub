@@ -507,6 +507,14 @@ class MainActivity : AppCompatActivity() {
             triggerUpdateCheck(silent = true)
         } else {
             refreshUpdateUi()
+
+        // Đảm bảo NotificationListener tự kết nối lại sau khi cập nhật OTA (HyperOS/MIUI)
+        if (isNotificationListenerEnabled()) {
+            MusicNotificationListener.ensureBound(this)
+            if (WatchHubEngine.gmapsLiveSyncEnabled && MusicNotificationListener.isConnected) {
+                MusicNotificationListener.syncFromGoogleMapsNow(this)
+            }
+        }
             renderWatchfacesTab()
         }
     }
@@ -566,6 +574,14 @@ class MainActivity : AppCompatActivity() {
             AppUpdater.launchApkInstaller(this, pending)
         }
         refreshUpdateUi()
+
+        // Đảm bảo NotificationListener tự kết nối lại sau khi cập nhật OTA (HyperOS/MIUI)
+        if (isNotificationListenerEnabled()) {
+            MusicNotificationListener.ensureBound(this)
+            if (WatchHubEngine.gmapsLiveSyncEnabled && MusicNotificationListener.isConnected) {
+                MusicNotificationListener.syncFromGoogleMapsNow(this)
+            }
+        }
 
         // Tự động làm mới Lịch điện thoại nếu đã cấp quyền & cách lần đồng bộ trước > 5 phút
         if (WatchHubEngine.calSyncEnabled &&
@@ -1018,14 +1034,16 @@ class MainActivity : AppCompatActivity() {
 
             WatchMode.NAVIGATION -> {
                 val hasNotifPerm = isNotificationListenerEnabled()
+                val listenerLive = MusicNotificationListener.isConnected
                 val headerSub = when {
                     WatchHubEngine.gmapsLiveActive -> "🟢 Đang đồng bộ trực tiếp từ Google Maps"
                     WatchHubEngine.navActive -> WatchHubEngine.navStatus
-                    WatchHubEngine.gmapsLiveSyncEnabled && hasNotifPerm -> "Sẵn sàng đồng bộ tự động khi bạn bật dẫn đường trên Google Maps"
+                    hasNotifPerm && listenerLive -> "🟢 Listener sẵn sàng — bấm Sync Maps hoặc mở Google Maps"
+                    hasNotifPerm && !listenerLive -> "🟡 Đang kết nối lại dịch vụ đọc thông báo Maps..."
                     else -> WatchHubEngine.navStatus
                 }
                 box.addView(makeCardHeader("Chỉ đường & Đồng bộ Google Maps", headerSub, R.drawable.ic_app_nav, "#10B981"))
-                box.addView(makeGuideBar("Mở Google Maps dẫn đường như bình thường → tự bắt hướng rẽ & đẩy lên đồng hồ!"))
+                box.addView(makeGuideBar("Mở Google Maps dẫn đường → bấm Sync từ Google Maps (hoặc tự động đồng bộ) lên đồng hồ!"))
 
                 if (WatchHubEngine.gmapsLiveActive && WatchHubEngine.gmapsLivePrimary.isNotBlank()) {
                     box.addView(TextView(this).apply {
@@ -1063,17 +1081,42 @@ class MainActivity : AppCompatActivity() {
                             gravity = Gravity.CENTER
                         })
                     } else {
-                        val syncHint = if (hasNotifPerm) {
-                            "🟢 Đã bật đồng bộ Google Maps trực tiếp (không cần nhập lại địa chỉ): bấm \"Mở Google Maps\", chọn nơi muốn đến và bấm Bắt đầu → hướng rẽ + khoảng cách + giờ đến sẽ tự đẩy lên Redmi Watch!"
-                        } else {
-                            "⚠️ Để đồng bộ trực tiếp với Google Maps, hãy bật quyền \"Truy cập thông báo\" cho Redmi Watch Hub (1 chạm bên dưới — an toàn cho app ngân hàng)."
+                        val syncHint = when {
+                            !hasNotifPerm -> "⚠️ Cần bật quyền \"Truy cập thông báo\" cho Redmi Watch Hub để đồng bộ trực tiếp với Google Maps."
+                            !listenerLive -> "🟡 Dịch vụ đọc thông báo vừa khởi động lại sau cập nhật — bấm nút \"Sync từ Google Maps\" bên dưới để kết nối ngay!"
+                            else -> "🟢 Đã sẵn sàng đồng bộ trực tiếp Google Maps! Bấm \"Sync từ Google Maps\" nếu Maps đang dẫn đường, hoặc bấm \"Mở Google Maps\" để bắt đầu lộ trình."
                         }
                         box.addView(makeSubText(syncHint))
                     }
                 }
 
                 val row = makeRow()
-                row.addView(makeBtn("Mở Google Maps", true) {
+                row.addView(makeBtn("Sync từ Google Maps", true) {
+                    if (!isNotificationListenerEnabled()) {
+                        Toast.makeText(this@MainActivity, "Hãy bật Truy cập thông báo cho Redmi Watch Hub trước!", Toast.LENGTH_LONG).show()
+                        openNotificationListenerSettings()
+                        return@makeBtn
+                    }
+                    WatchHubEngine.setGoogleMapsLiveSync(true)
+                    val (ok, msg) = MusicNotificationListener.syncFromGoogleMapsNow(this@MainActivity)
+                    Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show()
+                    if (!ok && !MusicNotificationListener.isConnected) {
+                        // Retry after requestRebind completes
+                        uiHandler.postDelayed({
+                            if (isFinishing || isDestroyed) return@postDelayed
+                            val (ok2, msg2) = MusicNotificationListener.syncFromGoogleMapsNow(this@MainActivity)
+                            if (ok2) {
+                                Toast.makeText(this@MainActivity, msg2, Toast.LENGTH_SHORT).show()
+                            } else if (!MusicNotificationListener.isConnected) {
+                                Toast.makeText(this@MainActivity, "HyperOS chưa kích hoạt lại Listener — hãy tắt rồi bật lại công tắc Redmi Watch Hub trong Truy cập thông báo!", Toast.LENGTH_LONG).show()
+                                openNotificationListenerSettings()
+                            } else {
+                                Toast.makeText(this@MainActivity, msg2, Toast.LENGTH_LONG).show()
+                            }
+                        }, 900L)
+                    }
+                })
+                row.addView(makeBtn("Mở Google Maps", false) {
                     val dest = WatchHubEngine.navDestination.trim()
                     if (dest.isNotBlank()) {
                         val q = Uri.encode(dest)
@@ -1087,7 +1130,6 @@ class MainActivity : AppCompatActivity() {
                             }
                         }
                     } else {
-                        // Mở đúng ứng dụng Google Maps tại vị trí hiện tại — KHÔNG ép chỉ đường đi TP.HCM!
                         val launchMaps = packageManager.getLaunchIntentForPackage(MusicNotificationListener.PKG_GOOGLE_MAPS)
                         if (launchMaps != null) {
                             startActivity(launchMaps)
@@ -1100,24 +1142,31 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
                 })
-                row.addView(makeBtn(if (WatchHubEngine.navActive) "Đổi điểm đến" else "Nhập điểm đến", false) { showStartNavDialog() })
-                if (WatchHubEngine.navActive || WatchHubEngine.gmapsLiveActive) {
-                    row.addView(makeBtn("Dừng", false) { WatchHubEngine.stopNavigation() })
-                }
                 box.addView(row)
 
                 val r2 = makeRow()
-                if (!hasNotifPerm) {
-                    r2.addView(makeBtn("Bật quyền đồng bộ Google Maps", true) { openNotificationListenerSettings() })
+                r2.addView(makeBtn(if (WatchHubEngine.navActive) "Đổi điểm đến" else "Nhập điểm đến", false) { showStartNavDialog() })
+                if (WatchHubEngine.navActive || WatchHubEngine.gmapsLiveActive) {
+                    r2.addView(makeBtn("Dừng", false) { WatchHubEngine.stopNavigation() })
                 } else {
-                    r2.addView(makeBtn(
-                        if (WatchHubEngine.gmapsLiveSyncEnabled) "Đồng bộ G.Maps: ĐANG BẬT" else "Đồng bộ G.Maps: ĐANG TẮT",
+                    r2.addView(makeBtn("Thông báo Maps", false) {
+                        PermissionCenter.openAppNotificationSettings(this@MainActivity, MusicNotificationListener.PKG_GOOGLE_MAPS)
+                    })
+                }
+                box.addView(r2)
+
+                val r3 = makeRow()
+                if (!hasNotifPerm) {
+                    r3.addView(makeBtn("Bật quyền Truy cập thông báo", true) { openNotificationListenerSettings() })
+                } else {
+                    r3.addView(makeBtn(
+                        if (WatchHubEngine.gmapsLiveSyncEnabled) "Tự động Sync Maps: BẬT" else "Tự động Sync Maps: TẮT",
                         false
                     ) {
                         WatchHubEngine.setGoogleMapsLiveSync(!WatchHubEngine.gmapsLiveSyncEnabled)
                     })
                 }
-                box.addView(r2)
+                box.addView(r3)
             }
 
             WatchMode.MUSIC_PASS -> {
@@ -2307,6 +2356,14 @@ class MainActivity : AppCompatActivity() {
             }
 
             refreshUpdateUi()
+
+        // Đảm bảo NotificationListener tự kết nối lại sau khi cập nhật OTA (HyperOS/MIUI)
+        if (isNotificationListenerEnabled()) {
+            MusicNotificationListener.ensureBound(this)
+            if (WatchHubEngine.gmapsLiveSyncEnabled && MusicNotificationListener.isConnected) {
+                MusicNotificationListener.syncFromGoogleMapsNow(this)
+            }
+        }
             renderWatchfacesTab()
 
             if (hasUpdate && release != null) {
@@ -2801,6 +2858,14 @@ Tailscale giúp điện thoại & Redmi Watch điều khiển máy tính Windows
                 b.pbUpdateDownload.visibility = View.GONE
                 b.btnCheckUpdate.isEnabled = true
                 refreshUpdateUi()
+
+        // Đảm bảo NotificationListener tự kết nối lại sau khi cập nhật OTA (HyperOS/MIUI)
+        if (isNotificationListenerEnabled()) {
+            MusicNotificationListener.ensureBound(this)
+            if (WatchHubEngine.gmapsLiveSyncEnabled && MusicNotificationListener.isConnected) {
+                MusicNotificationListener.syncFromGoogleMapsNow(this)
+            }
+        }
             renderWatchfacesTab()
 
                 if (error != null || file == null) {

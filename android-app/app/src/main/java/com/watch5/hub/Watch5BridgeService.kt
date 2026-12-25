@@ -238,6 +238,7 @@ class Watch5BridgeService : Service() {
 
         startOneSecondTicker()
         startSseLoop()
+        MusicNotificationListener.ensureBound(this)
         WatchHubEngine.addLog("Foreground MediaSession Service da khoi chay!")
 
         mainHandler.post { setupMediaControllerCallback() }
