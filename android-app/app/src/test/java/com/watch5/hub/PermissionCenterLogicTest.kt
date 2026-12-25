@@ -110,4 +110,11 @@ class PermissionCenterLogicTest {
             )
         )
     }
+
+    @Test
+    fun buildAdbUnlockCommands_containsAppOpsAndNotificationListenerGrant() {
+        val cmds = PermissionCenter.buildAdbUnlockCommands("com.watch5.hub")
+        assertTrue(cmds.contains("adb shell appops set com.watch5.hub ACCESS_RESTRICTED_SETTINGS allow"))
+        assertTrue(cmds.contains("adb shell cmd notification allow_listener com.watch5.hub/com.watch5.hub.MusicNotificationListener"))
+    }
 }

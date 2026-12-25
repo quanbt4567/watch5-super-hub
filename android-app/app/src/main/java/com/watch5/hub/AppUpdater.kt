@@ -1,9 +1,11 @@
 package com.watch5.hub
 
+import android.app.PendingIntent
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInfo
+import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -422,7 +424,88 @@ object AppUpdater {
         }
     }
 
+    fun shouldUseSessionInstaller(sdkInt: Int = Build.VERSION.SDK_INT): Boolean =
+        sdkInt >= Build.VERSION_CODES.O
+
+    fun describeInstallStatus(status: Int, rawMessage: String?): String = when (status) {
+        PackageInstaller.STATUS_SUCCESS -> "Đã cài đặt cập nhật thành công!"
+        PackageInstaller.STATUS_FAILURE_ABORTED -> "Bạn đã hủy cài đặt bản cập nhật."
+        PackageInstaller.STATUS_FAILURE_CONFLICT -> "Xung đột chữ ký hoặc gói ứng dụng với bản đang cài."
+        PackageInstaller.STATUS_FAILURE_STORAGE -> "Bộ nhớ điện thoại không đủ dung lượng để cài bản cập nhật."
+        PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> "Gói APK không tương thích với phiên bản Android hiện tại."
+        PackageInstaller.STATUS_FAILURE_INVALID -> "File APK cập nhật không hợp lệ hoặc bị hỏng."
+        PackageInstaller.STATUS_FAILURE_BLOCKED -> "Hệ thống đã chặn cài đặt — hãy kiểm tra quyền cài ứng dụng không xác định."
+        else -> {
+            val detail = rawMessage?.trim().orEmpty()
+            if (detail.isNotBlank()) "Cài đặt thất bại: $detail" else "Cài đặt thất bại (mã $status)."
+        }
+    }
+
+    /**
+     * Cài đặt APK bằng Session-based PackageInstaller (chuẩn Android 8-15, đặt PACKAGE_SOURCE_STORE
+     * trên Android 13+ giúp giữ quyền ổn định hơn & tránh kiểu cài legacy ACTION_VIEW).
+     * Tự động fallback sang ACTION_VIEW nếu ROM hãng nào lỗi session.
+     */
     fun launchApkInstaller(context: Context, apkFile: File): Boolean {
+        if (!apkFile.exists() || apkFile.length() < 100_000L) {
+            WatchHubEngine.addLog("File APK khong ton tai khi cai dat.")
+            return false
+        }
+        val appCtx = context.applicationContext
+        if (!shouldUseSessionInstaller()) {
+            return launchLegacyApkInstaller(appCtx, apkFile)
+        }
+        pendingInstallFile = null
+        io.execute {
+            var sessionId = -1
+            var session: PackageInstaller.Session? = null
+            try {
+                val installer = appCtx.packageManager.packageInstaller
+                val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+                    setAppPackageName(appCtx.packageName)
+                    setSize(apkFile.length())
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        setPackageSource(PackageInstaller.PACKAGE_SOURCE_STORE)
+                    }
+                }
+                sessionId = installer.createSession(params)
+                val activeSession = installer.openSession(sessionId)
+                session = activeSession
+                activeSession.openWrite("base.apk", 0, apkFile.length()).use { out ->
+                    apkFile.inputStream().use { inp -> inp.copyTo(out) }
+                    activeSession.fsync(out)
+                }
+                val callbackIntent = Intent(appCtx, ApkInstallResultReceiver::class.java)
+                val piFlags = PendingIntent.FLAG_UPDATE_CURRENT or
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
+                val pendingIntent = PendingIntent.getBroadcast(
+                    appCtx,
+                    sessionId,
+                    callbackIntent,
+                    piFlags
+                )
+                activeSession.commit(pendingIntent.intentSender)
+                activeSession.close()
+                session = null
+                WatchHubEngine.addLog("Da gui phien OTA PackageInstaller.Session (#$sessionId)")
+            } catch (e: Exception) {
+                WatchHubEngine.addLog("Session installer fallback ACTION_VIEW: ${e.message}")
+                runCatching { session?.abandon() }
+                if (sessionId >= 0) {
+                    runCatching { appCtx.packageManager.packageInstaller.abandonSession(sessionId) }
+                }
+                main.post { launchLegacyApkInstaller(appCtx, apkFile) }
+            } finally {
+                runCatching { session?.close() }
+            }
+        }
+        return true
+    }
+
+    private fun launchLegacyApkInstaller(context: Context, apkFile: File): Boolean {
         return try {
             val uri = FileProvider.getUriForFile(
                 context,

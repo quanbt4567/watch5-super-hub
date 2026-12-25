@@ -290,6 +290,12 @@ class PermissionCenterActivity : AppCompatActivity() {
                             PermissionCenter.openNotificationListenerWithGuard(this@PermissionCenterActivity)
                         }
                     })
+                    card.addView(Button(this).apply {
+                        text = "🛠️ Vẫn bị mờ nút? Xem cách gỡ"
+                        setOnClickListener {
+                            PermissionCenter.showStillGreyedOutTroubleshootingDialog(this@PermissionCenterActivity)
+                        }
+                    })
                 }
 
                 else -> {

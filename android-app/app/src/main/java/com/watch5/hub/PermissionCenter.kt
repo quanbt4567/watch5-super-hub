@@ -359,6 +359,9 @@ object PermissionCenter {
                         onBeforeOpenAppInfo?.invoke()
                         openRestrictedSettingsGuide(activity)
                     }
+                    .setNeutralButton("Vẫn bị mờ / Không thấy nút?") { _, _ ->
+                        showStillGreyedOutTroubleshootingDialog(activity, onBeforeOpenListener)
+                    }
                     .setNegativeButton("Để sau", null)
                     .show()
             }
@@ -368,21 +371,65 @@ object PermissionCenter {
                     .setMessage(
                         "Bạn đã mở trang Thông tin ứng dụng.\n\n" +
                         "• Nếu đã bấm \"Cho phép cài đặt bị hạn chế\" thành công → chọn \"Đã bật → Mở Truy cập thông báo\" để bật công tắc cho Redmi Watch Hub.\n" +
-                        "• Nếu chưa kịp bật → chọn \"Mở lại Thông tin ứng dụng\" để làm lại Bước 1."
+                        "• Nếu bật xong mà nút gạt vẫn bị mờ → chọn \"Vẫn bị mờ? Xem cách gỡ\"."
                     )
                     .setPositiveButton("Đã bật → Mở Truy cập thông báo") { _, _ ->
                         setRestrictedSettingsConfirmed(activity, true)
                         onBeforeOpenListener?.invoke()
                         openNotificationListenerSettings(activity)
                     }
-                    .setNeutralButton("Mở lại Bước 1") { _, _ ->
+                    .setNeutralButton("Vẫn bị mờ? Xem cách gỡ") { _, _ ->
+                        showStillGreyedOutTroubleshootingDialog(activity, onBeforeOpenListener)
+                    }
+                    .setNegativeButton("Mở lại Bước 1") { _, _ ->
                         onBeforeOpenAppInfo?.invoke()
                         openRestrictedSettingsGuide(activity)
                     }
-                    .setNegativeButton("Hủy", null)
                     .show()
             }
         }
+    }
+
+    fun buildAdbUnlockCommands(packageName: String = "com.watch5.hub"): String =
+        "adb shell appops set $packageName ACCESS_RESTRICTED_SETTINGS allow\n" +
+            "adb shell cmd notification allow_listener $packageName/$packageName.MusicNotificationListener"
+
+    /**
+     * Hướng dẫn gỡ triệt để khi đã bật "Cài đặt bị hạn chế" nhưng nút gạt Truy cập thông báo vẫn bị mờ
+     * (Tapjacking/lớp phủ màn hình, thứ tự kích hoạt Android 13-15, Không gian thứ hai, hoặc ADB).
+     */
+    fun showStillGreyedOutTroubleshootingDialog(
+        activity: Activity,
+        onBeforeOpenListener: (() -> Unit)? = null
+    ) {
+        val msg =
+            "Nếu đã bật \"Cho phép cài đặt bị hạn chế\" mà nút gạt vẫn bị mờ (hoặc không thấy mục đó trong Thông tin ứng dụng), hãy kiểm tra 4 nguyên nhân này:\n\n" +
+            "1️⃣ TẮT LỚP PHỦ MÀN HÌNH (hay gặp nhất!):\n" +
+            "Android khóa mờ nút gạt khi đang có Bong bóng chat Messenger/Zalo, Thanh bên / Game Turbo, Phím ảo (Quick Ball), hoặc app lọc ánh sáng xanh / giảm độ sáng. Hãy tắt tạm rồi mở lại.\n\n" +
+            "2️⃣ KÍCH HOẠT ĐÚNG THỨ TỰ (Android 13–15):\n" +
+            "Bấm nút \"Kích hoạt / Thử lại Truy cập thông báo\" bên dưới → chạm vào nút gạt để hiện popup cảnh báo → bấm OK → vuốt đóng app Cài đặt → vào lại Thông tin ứng dụng bật \"Cho phép cài đặt bị hạn chế\" → quay lại bật.\n\n" +
+            "3️⃣ KHÔNG DÙNG ỨNG DỤNG KÉP / KHÔNG GIAN THỨ 2:\n" +
+            "Chỉ cấp được quyền này ở hồ sơ chính.\n\n" +
+            "4️⃣ GỠ 100% TRONG 1 GIÂY BẰNG PC (ADB):\n" +
+            "Bấm \"Copy lệnh ADB\" bên dưới để dán vào máy tính khi cắm cáp USB."
+
+        androidx.appcompat.app.AlertDialog.Builder(activity)
+            .setTitle("🛠️ Cách gỡ khi nút gạt vẫn bị mờ")
+            .setMessage(msg)
+            .setPositiveButton("Thử mở Truy cập thông báo") { _, _ ->
+                onBeforeOpenListener?.invoke()
+                openNotificationListenerSettings(activity)
+            }
+            .setNeutralButton("Copy lệnh ADB") { _, _ ->
+                val cmds = buildAdbUnlockCommands(activity.packageName)
+                val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                cm?.setPrimaryClip(android.content.ClipData.newPlainText("ADB Unlock Watch5 Hub", cmds))
+                toast(activity, "Đã copy 2 lệnh ADB mở khóa vào Clipboard!")
+            }
+            .setNegativeButton("Mở lại Bước 1") { _, _ ->
+                openRestrictedSettingsGuide(activity)
+            }
+            .show()
     }
 
     fun openNotificationListenerSettings(activity: Activity) {

@@ -92,4 +92,21 @@ class AppUpdaterTest {
         )
         assertNull(AppUpdater.selectBestApkAsset(candidates))
     }
+
+    @Test
+    fun shouldUseSessionInstaller_enabledFromAndroid8Upwards() {
+        assertFalse(AppUpdater.shouldUseSessionInstaller(25))
+        assertTrue(AppUpdater.shouldUseSessionInstaller(26))
+        assertTrue(AppUpdater.shouldUseSessionInstaller(35))
+    }
+
+    @Test
+    fun describeInstallStatus_mapsCommonPackageInstallerStatuses() {
+        assertTrue(AppUpdater.describeInstallStatus(android.content.pm.PackageInstaller.STATUS_SUCCESS, null).contains("thành công"))
+        assertTrue(AppUpdater.describeInstallStatus(android.content.pm.PackageInstaller.STATUS_FAILURE_ABORTED, null).contains("hủy"))
+        assertTrue(AppUpdater.describeInstallStatus(android.content.pm.PackageInstaller.STATUS_FAILURE_CONFLICT, null).contains("chữ ký"))
+        assertTrue(AppUpdater.describeInstallStatus(android.content.pm.PackageInstaller.STATUS_FAILURE_STORAGE, null).contains("dung lượng"))
+        assertTrue(AppUpdater.describeInstallStatus(android.content.pm.PackageInstaller.STATUS_FAILURE_BLOCKED, null).contains("chặn"))
+        assertTrue(AppUpdater.describeInstallStatus(99, "Custom OEM error").contains("Custom OEM error"))
+    }
 }

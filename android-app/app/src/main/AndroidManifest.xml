@@ -94,6 +94,10 @@
             </intent-filter>
         </receiver>
 
+        <receiver
+            android:name=".ApkInstallResultReceiver"
+            android:exported="false" />
+
         <service
             android:name=".MusicNotificationListener"
             android:exported="true"
